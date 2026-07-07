@@ -35,7 +35,7 @@ export async function processEvent(
 
   if (job.event.order_id) {
     const prior = await store.findRecentByOrderId(job.projectId, job.event.order_id, eventId);
-    const dup = checkDuplicateEvent(job.event, prior);
+    const dup = checkDuplicateEvent(job.receivedAt, job.event, prior);
     if (dup) results.push(dup);
   }
 

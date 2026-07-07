@@ -13,24 +13,33 @@ const evt: CanonicalEvent = {
 
 describe('checkDuplicateEvent', () => {
   it('returns null when no prior event exists', () => {
-    expect(checkDuplicateEvent(evt, null)).toBeNull();
+    expect(checkDuplicateEvent('2026-07-07T10:00:00.500Z', evt, null)).toBeNull();
   });
 
-  it('flags a duplicate within 1000ms', () => {
+  it('flags a duplicate when the two server intake times are within 1000ms', () => {
     const prior = { order_id: 'o1', received_at: '2026-07-07T10:00:00.000Z' };
-    const r = checkDuplicateEvent(evt, prior);
+    const r = checkDuplicateEvent('2026-07-07T10:00:00.500Z', evt, prior);
     expect(r?.checkName).toBe('duplicate_event');
     expect(r?.evidence.order_id).toBe('o1');
+    expect(r?.evidence.delta_ms).toBe(500);
   });
 
-  it('does not flag when gap exceeds 1000ms', () => {
+  it('does not flag when the server-time gap exceeds 1000ms', () => {
     const prior = { order_id: 'o1', received_at: '2026-07-07T10:00:00.000Z' };
-    const late = { ...evt, timestamp: '2026-07-07T10:00:02.000Z' };
-    expect(checkDuplicateEvent(late, prior)).toBeNull();
+    expect(checkDuplicateEvent('2026-07-07T10:00:02.000Z', evt, prior)).toBeNull();
+  });
+
+  it('flags a duplicate even when the client timestamp is far in the past (regression: must use server time, not client time)', () => {
+    // Both events carry an ancient client timestamp, but arrive at the server 400ms apart.
+    const ancient = { ...evt, timestamp: '2020-01-01T00:00:00.000Z' };
+    const prior = { order_id: 'o1', received_at: '2026-07-07T15:00:00.000Z' };
+    const r = checkDuplicateEvent('2026-07-07T15:00:00.400Z', ancient, prior);
+    expect(r?.checkName).toBe('duplicate_event');
+    expect(r?.evidence.delta_ms).toBe(400);
   });
 
   it('returns null when event has no order_id', () => {
     const noOrder = { ...evt, order_id: undefined };
-    expect(checkDuplicateEvent(noOrder, null)).toBeNull();
+    expect(checkDuplicateEvent('2026-07-07T10:00:00.500Z', noOrder, null)).toBeNull();
   });
 });
