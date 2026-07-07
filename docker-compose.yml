@@ -1,0 +1,56 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: signal
+      POSTGRES_PASSWORD: signal
+      POSTGRES_DB: signaldoctor
+    ports: ['5432:5432']
+    volumes:
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U signal -d signaldoctor']
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7
+    ports: ['6379:6379']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+  collector:
+    build: { context: ., dockerfile: apps/collector/Dockerfile }
+    environment:
+      REDIS_URL: redis://redis:6379
+      COLLECTOR_TOKEN: local-dev-token
+      PROJECT_ID: project_local
+      PORT: 8080
+    ports: ['8080:8080']
+    depends_on:
+      redis: { condition: service_healthy }
+
+  worker:
+    build: { context: ., dockerfile: apps/worker/Dockerfile }
+    environment:
+      DATABASE_URL: postgres://signal:signal@postgres:5432/signaldoctor
+      REDIS_URL: redis://redis:6379
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  dashboard:
+    build: { context: ., dockerfile: apps/dashboard/Dockerfile }
+    environment:
+      DATABASE_URL: postgres://signal:signal@postgres:5432/signaldoctor
+    ports: ['3000:3000']
+    depends_on:
+      postgres: { condition: service_healthy }
+
+volumes:
+  pgdata:
