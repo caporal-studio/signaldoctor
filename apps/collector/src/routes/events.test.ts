@@ -1,0 +1,49 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { buildServer } from '../server.js';
+import type { EventJob } from '../queue.js';
+
+const validPurchase = {
+  event_name: 'purchase_completed',
+  event_type: 'conversion',
+  timestamp: '2026-07-07T10:00:00Z',
+  order_id: 'order_789',
+  value: 249.9,
+  currency: 'BRL',
+};
+
+describe('POST /events', () => {
+  let enqueued: EventJob[];
+  const app = () => buildServer({ enqueue: async (j) => { enqueued.push(j); } });
+
+  beforeEach(() => { enqueued = []; });
+
+  it('rejects requests without a valid token', async () => {
+    const res = await app().inject({ method: 'POST', url: '/events', payload: validPurchase });
+    expect(res.statusCode).toBe(401);
+    expect(enqueued).toHaveLength(0);
+  });
+
+  it('rejects a schema-invalid event with 422', async () => {
+    const res = await app().inject({
+      method: 'POST',
+      url: '/events',
+      headers: { authorization: 'Bearer local-dev-token' },
+      payload: { event_name: 'purchase_completed' },
+    });
+    expect(res.statusCode).toBe(422);
+    expect(enqueued).toHaveLength(0);
+  });
+
+  it('accepts a valid event and enqueues it', async () => {
+    const res = await app().inject({
+      method: 'POST',
+      url: '/events',
+      headers: { authorization: 'Bearer local-dev-token' },
+      payload: validPurchase,
+    });
+    expect(res.statusCode).toBe(202);
+    expect(enqueued).toHaveLength(1);
+    expect(enqueued[0].projectId).toBe('project_local');
+    expect(enqueued[0].event.order_id).toBe('order_789');
+  });
+});
