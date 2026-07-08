@@ -14,3 +14,15 @@ events:
       match_key: lead_id
       compare:
         - { field: email, mode: normalized }
+
+# Webhook ingestion (community): map a raw e-commerce webhook to a canonical event.
+# The secret lives in the env var named by secret_env (see .env.prod.example).
+webhooks:
+  woocommerce:
+    secret_env: WEBHOOK_SECRET_WOOCOMMERCE
+    event_name: purchase_completed
+    map:
+      order_id: "id"
+      value: "total"
+      currency: "currency"
+      email: "billing.email"
