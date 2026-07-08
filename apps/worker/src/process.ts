@@ -1,6 +1,8 @@
 import type { CanonicalEvent } from '@signaldoctor/schema';
 import { checkMissingRequiredField } from './checks/missing-required-field.js';
 import { checkDuplicateEvent } from './checks/duplicate-event.js';
+import { reconcileArrival } from './reconcile/reconcile.js';
+import type { ReconRecord, ReconSettings, ReconStatus } from './reconcile/types.js';
 
 export type EventJob = { projectId: string; event: CanonicalEvent; receivedAt: string };
 
@@ -21,6 +23,12 @@ export type Store = {
     excludeEventId: string,
   ): Promise<{ order_id: string; received_at: string } | null>;
   insertIncident(i: IncidentRow): Promise<void>;
+  getProjectSettings(projectId: string): Promise<ReconSettings>;
+  upsertReconciliationSide(input: {
+    projectId: string; orderId: string; side: 'backend' | 'browser';
+    eventId: string; value: number | null; occurredAt: string;
+  }): Promise<ReconRecord>;
+  setReconciliationStatus(projectId: string, orderId: string, status: ReconStatus): Promise<void>;
 };
 
 export async function processEvent(
@@ -51,5 +59,24 @@ export async function processEvent(
     });
   }
 
-  return { eventId, incidents: results.length };
+  let reconIncidents = 0;
+  const recon = await reconcileArrival(
+    { projectId: job.projectId, event: job.event, receivedAt: job.receivedAt },
+    eventId,
+    store,
+    new Date().toISOString(),
+  );
+  if (recon && recon.checkName) {
+    await store.insertIncident({
+      projectId: job.projectId,
+      eventId,
+      checkName: recon.checkName,
+      severity: recon.severity,
+      title: recon.title,
+      evidence: recon.evidence,
+    });
+    reconIncidents = 1;
+  }
+
+  return { eventId, incidents: results.length + reconIncidents };
 }

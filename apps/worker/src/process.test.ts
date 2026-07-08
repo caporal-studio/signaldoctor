@@ -11,6 +11,20 @@ function fakeStore(prior: { order_id: string; received_at: string } | null): {
     insertEvent: async () => 'evt-1',
     findRecentByOrderId: async () => prior,
     insertIncident: async (i) => { incidents.push(i); },
+    getProjectSettings: async () => ({
+      backendIsSourceOfTruth: false,
+      reconciliationWindowMinutes: 60,
+      valueMismatchTolerance: 0.01,
+    }),
+    upsertReconciliationSide: async ({ orderId, side, value }) => ({
+      orderId,
+      backendValue: side === 'backend' ? value : null,
+      browserValue: side === 'browser' ? value : null,
+      hasBackend: side === 'backend',
+      hasBrowser: side === 'browser',
+      firstSeenAt: '2026-07-07T10:00:00.000Z',
+    }),
+    setReconciliationStatus: async () => {},
   };
   return { store, incidents };
 }

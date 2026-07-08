@@ -39,4 +39,48 @@ export const pgStore: Store = {
       [i.projectId, i.eventId, i.checkName, i.severity, i.title, JSON.stringify(i.evidence)],
     );
   },
+
+  async getProjectSettings(projectId) {
+    const { rows } = await pool.query(
+      `SELECT backend_is_source_of_truth, reconciliation_window_minutes, value_mismatch_tolerance
+       FROM project_settings WHERE project_id = $1`,
+      [projectId],
+    );
+    const r = rows[0] ?? {};
+    return {
+      backendIsSourceOfTruth: r.backend_is_source_of_truth ?? false,
+      reconciliationWindowMinutes: r.reconciliation_window_minutes ?? 60,
+      valueMismatchTolerance: Number(r.value_mismatch_tolerance ?? 0.01),
+    };
+  },
+
+  async upsertReconciliationSide(input) {
+    const col = input.side === 'backend' ? 'backend_event_id' : 'browser_event_id';
+    const valCol = input.side === 'backend' ? 'backend_value' : 'browser_value';
+    const { rows } = await pool.query(
+      `INSERT INTO reconciliations (project_id, order_id, status, ${col}, ${valCol}, first_seen_at)
+       VALUES ($1,$2,'pending',$3,$4,$5)
+       ON CONFLICT (project_id, order_id) DO UPDATE
+         SET ${col} = EXCLUDED.${col}, ${valCol} = EXCLUDED.${valCol}
+       RETURNING order_id, backend_event_id, browser_event_id, backend_value, browser_value, first_seen_at`,
+      [input.projectId, input.orderId, input.eventId, input.value, input.occurredAt],
+    );
+    const row = rows[0];
+    return {
+      orderId: row.order_id,
+      backendValue: row.backend_value === null ? null : Number(row.backend_value),
+      browserValue: row.browser_value === null ? null : Number(row.browser_value),
+      hasBackend: row.backend_event_id !== null,
+      hasBrowser: row.browser_event_id !== null,
+      firstSeenAt: new Date(row.first_seen_at).toISOString(),
+    };
+  },
+
+  async setReconciliationStatus(projectId, orderId, status) {
+    await pool.query(
+      `UPDATE reconciliations SET status = $3, reconciled_at = now()
+       WHERE project_id = $1 AND order_id = $2`,
+      [projectId, orderId, status],
+    );
+  },
 };
