@@ -72,4 +72,17 @@ describe('classifyReconciliation', () => {
     const lockOn = { ...settings, backendIsSourceOfTruth: true };
     expect(classifyReconciliation(rec, lockOn, withinWindow)).toBeNull();
   });
+
+  it('returns null when neither side is present', () => {
+    // base has hasBackend=false, hasBrowser=false
+    expect(classifyReconciliation(base, settings, afterWindow)).toBeNull();
+  });
+
+  it('treats delta exactly at tolerance as matched (strict > boundary)', () => {
+    // tolerance is 0.01; a delta of exactly 0.01 must NOT flag (uses strict >)
+    const rec = { ...base, hasBackend: true, hasBrowser: true, backendValue: 100, browserValue: 100.009 };
+    const r = classifyReconciliation(rec, settings, afterWindow);
+    expect(r?.status).toBe('matched');
+    expect(r?.checkName).toBeNull();
+  });
 });

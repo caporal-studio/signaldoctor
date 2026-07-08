@@ -9,6 +9,7 @@ const base: CanonicalEvent = {
   order_id: 'o1',
   value: 10,
   currency: 'BRL',
+  source: 'browser',
 };
 
 describe('checkMissingRequiredField', () => {
