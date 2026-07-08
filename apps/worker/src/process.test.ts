@@ -13,6 +13,7 @@ const plan: TrackingPlan = {
       ] },
     },
   },
+  webhooks: {},
 };
 
 function fakeStore(prior: { order_id: string; received_at: string } | null): {

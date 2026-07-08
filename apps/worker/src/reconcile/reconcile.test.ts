@@ -16,6 +16,7 @@ const plan: TrackingPlan = {
     },
     page_view: {},
   },
+  webhooks: {},
 };
 
 const baseSettings = { backendIsSourceOfTruth: false, reconciliationWindowMinutes: 60 };
