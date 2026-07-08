@@ -23,6 +23,15 @@ export function registerWebhookRoute(
     }
 
     const mapped = mapWebhookToEvent(spec, req.body, new Date().toISOString());
+    const resolved = Object.keys(spec.map).filter((k) => k in mapped);
+    if (resolved.length === 0) {
+      return reply.code(422).send({
+        error: 'webhook mapping resolved no fields',
+        hint: 'none of the configured paths matched the payload; inspect a real payload and fix the map in signaldoctor.yaml',
+        source: req.params.source,
+      });
+    }
+
     const result = validateEvent(mapped);
     if (!result.success) return reply.code(422).send({ error: 'mapped event invalid', details: result.errors });
 

@@ -51,6 +51,22 @@ describe('POST /ingest/webhook/:source', () => {
     expect(enq[0].event.order_id).toBe('wc-7');
     expect((enq[0].event as Record<string, unknown>).email).toBe('b@x.com');
   });
+  it('422 when the payload is envelope-shaped and no mapped paths resolve', async () => {
+    const enq: EventJob[] = [];
+    // The map expects id/total/currency/billing.email at the root, but this platform
+    // wraps the order in an envelope. Every path resolves to undefined, so without the
+    // guard this would silently pass validation with just the 4 base fields and get
+    // enqueued (then dropped at reconciliation, since it has no order_id/match_key).
+    const res = await app(enq).inject({
+      method: 'POST', url: '/ingest/webhook/woocommerce',
+      headers: { 'x-signaldoctor-secret': 'woo-secret' },
+      payload: { order: { id: 'wc-9', total: 10 } },
+    });
+    expect(res.statusCode).toBe(422);
+    expect(enq).toHaveLength(0);
+    const body = res.json();
+    expect(body.error).toBe('webhook mapping resolved no fields');
+  });
   it('422 when the mapped event fails schema validation', async () => {
     const enq: EventJob[] = [];
     // event_name missing from the map is fine (spec supplies it); force invalid via a bad timestamp path is hard,
