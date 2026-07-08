@@ -5,9 +5,12 @@ export type ReconStatus = 'matched' | 'orphan_backend' | 'orphan_browser' | 'fie
 // The sweep only picks up rows in this non-terminal state; terminal rows are excluded.
 export type PersistedStatus = ReconStatus | 'pending';
 
-export type ReconSettings = {
+export type BaseReconSettings = {
   backendIsSourceOfTruth: boolean;
   reconciliationWindowMinutes: number;
+};
+
+export type ReconSettings = BaseReconSettings & {
   compare: CompareField[];
 };
 

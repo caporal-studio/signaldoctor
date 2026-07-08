@@ -43,7 +43,7 @@ export const pgStore: Store & SweepStore = {
 
   async getProjectSettings(projectId) {
     const { rows } = await pool.query(
-      `SELECT backend_is_source_of_truth, reconciliation_window_minutes, value_mismatch_tolerance
+      `SELECT backend_is_source_of_truth, reconciliation_window_minutes
        FROM project_settings WHERE project_id = $1`,
       [projectId],
     );
@@ -51,56 +51,60 @@ export const pgStore: Store & SweepStore = {
     return {
       backendIsSourceOfTruth: r.backend_is_source_of_truth ?? false,
       reconciliationWindowMinutes: r.reconciliation_window_minutes ?? 60,
-      valueMismatchTolerance: Number(r.value_mismatch_tolerance ?? 0.01),
     };
   },
 
+  // NOTE: `order_id` is the existing PK column and now stores the generic match key
+  // (configurable per-event via the tracking plan's `reconcile.match_key`).
   async upsertReconciliationSide(input) {
     const col = input.side === 'backend' ? 'backend_event_id' : 'browser_event_id';
-    const valCol = input.side === 'backend' ? 'backend_value' : 'browser_value';
+    const fieldsCol = input.side === 'backend' ? 'backend_fields' : 'browser_fields';
     const { rows } = await pool.query(
-      `INSERT INTO reconciliations (project_id, order_id, status, ${col}, ${valCol}, first_seen_at)
-       VALUES ($1,$2,'pending',$3,$4,$5)
+      `INSERT INTO reconciliations (project_id, order_id, event_name, status, ${col}, ${fieldsCol}, first_seen_at)
+       VALUES ($1,$2,$3,'pending',$4,$5,$6)
        ON CONFLICT (project_id, order_id) DO UPDATE
-         SET ${col} = EXCLUDED.${col}, ${valCol} = EXCLUDED.${valCol}
-       RETURNING order_id, backend_event_id, browser_event_id, backend_value, browser_value, first_seen_at`,
-      [input.projectId, input.orderId, input.eventId, input.value, input.occurredAt],
+         SET ${col} = EXCLUDED.${col}, ${fieldsCol} = EXCLUDED.${fieldsCol}, event_name = EXCLUDED.event_name
+       RETURNING order_id, event_name, backend_event_id, browser_event_id, backend_fields, browser_fields, first_seen_at`,
+      [input.projectId, input.matchKey, input.eventName ?? null, input.eventId, JSON.stringify(input.fields), input.occurredAt],
     );
     const row = rows[0];
     return {
-      orderId: row.order_id,
-      backendValue: row.backend_value === null ? null : Number(row.backend_value),
-      browserValue: row.browser_value === null ? null : Number(row.browser_value),
+      matchKey: row.order_id,
+      backendFields: row.backend_fields ?? null,
+      browserFields: row.browser_fields ?? null,
       hasBackend: row.backend_event_id !== null,
       hasBrowser: row.browser_event_id !== null,
       firstSeenAt: new Date(row.first_seen_at).toISOString(),
     };
   },
 
-  async setReconciliationStatus(projectId, orderId, status) {
+  async setReconciliationStatus(projectId, matchKey, status) {
     await pool.query(
       `UPDATE reconciliations SET status = $3, reconciled_at = now()
        WHERE project_id = $1 AND order_id = $2`,
-      [projectId, orderId, status],
+      [projectId, matchKey, status],
     );
   },
 
   async listUnresolvedReconciliations(projectId) {
-    // one-sided rows not yet moved to a terminal orphan/mismatch status
+    // one-sided rows not yet moved to a terminal orphan/mismatch/matched status
     const { rows } = await pool.query(
-      `SELECT order_id, backend_event_id, browser_event_id, backend_value, browser_value, first_seen_at
+      `SELECT order_id, event_name, backend_event_id, browser_event_id, backend_fields, browser_fields, first_seen_at
        FROM reconciliations
        WHERE project_id = $1
-         AND status NOT IN ('orphan_backend','orphan_browser','value_mismatch','matched')`,
+         AND status NOT IN ('orphan_backend','orphan_browser','field_mismatch','matched')`,
       [projectId],
     );
     return rows.map((row) => ({
-      orderId: row.order_id,
-      backendValue: row.backend_value === null ? null : Number(row.backend_value),
-      browserValue: row.browser_value === null ? null : Number(row.browser_value),
-      hasBackend: row.backend_event_id !== null,
-      hasBrowser: row.browser_event_id !== null,
-      firstSeenAt: new Date(row.first_seen_at).toISOString(),
+      rec: {
+        matchKey: row.order_id,
+        backendFields: row.backend_fields ?? null,
+        browserFields: row.browser_fields ?? null,
+        hasBackend: row.backend_event_id !== null,
+        hasBrowser: row.browser_event_id !== null,
+        firstSeenAt: new Date(row.first_seen_at).toISOString(),
+      },
+      eventName: row.event_name as string,
     }));
   },
 

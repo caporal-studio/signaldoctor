@@ -1,8 +1,9 @@
 import type { CanonicalEvent } from '@signaldoctor/schema';
+import type { TrackingPlan } from '@signaldoctor/tracking-plan';
 import { checkMissingRequiredField } from './checks/missing-required-field.js';
 import { checkDuplicateEvent } from './checks/duplicate-event.js';
 import { reconcileArrival } from './reconcile/reconcile.js';
-import type { ReconRecord, ReconSettings, PersistedStatus } from './reconcile/types.js';
+import type { ReconRecord, BaseReconSettings, PersistedStatus } from './reconcile/types.js';
 
 export type EventJob = { projectId: string; event: CanonicalEvent; receivedAt: string };
 
@@ -23,17 +24,18 @@ export type Store = {
     excludeEventId: string,
   ): Promise<{ order_id: string; received_at: string } | null>;
   insertIncident(i: IncidentRow): Promise<void>;
-  getProjectSettings(projectId: string): Promise<ReconSettings>;
+  getProjectSettings(projectId: string): Promise<BaseReconSettings>;
   upsertReconciliationSide(input: {
-    projectId: string; orderId: string; side: 'backend' | 'browser';
-    eventId: string; value: number | null; occurredAt: string;
+    projectId: string; matchKey: string; side: 'backend' | 'browser';
+    eventId: string; fields: Record<string, unknown>; occurredAt: string; eventName?: string;
   }): Promise<ReconRecord>;
-  setReconciliationStatus(projectId: string, orderId: string, status: PersistedStatus): Promise<void>;
+  setReconciliationStatus(projectId: string, matchKey: string, status: PersistedStatus): Promise<void>;
 };
 
 export async function processEvent(
   job: EventJob,
   store: Store,
+  plan: TrackingPlan,
 ): Promise<{ eventId: string; incidents: number }> {
   const eventId = await store.insertEvent(job);
   const results = [];
@@ -64,6 +66,7 @@ export async function processEvent(
     { projectId: job.projectId, event: job.event, receivedAt: job.receivedAt },
     eventId,
     store,
+    plan,
     new Date().toISOString(),
   );
   if (recon && recon.checkName) {
