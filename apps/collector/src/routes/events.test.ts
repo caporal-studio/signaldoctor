@@ -46,4 +46,26 @@ describe('POST /events', () => {
     expect(enqueued[0].projectId).toBe('project_local');
     expect(enqueued[0].event.order_id).toBe('order_789');
   });
+
+  it('preserves source=backend on the enqueued event', async () => {
+    const res = await app().inject({
+      method: 'POST',
+      url: '/events',
+      headers: { authorization: 'Bearer local-dev-token' },
+      payload: { ...validPurchase, source: 'backend' },
+    });
+    expect(res.statusCode).toBe(202);
+    expect(enqueued[0].event.source).toBe('backend');
+  });
+
+  it('defaults source to browser when omitted', async () => {
+    const res = await app().inject({
+      method: 'POST',
+      url: '/events',
+      headers: { authorization: 'Bearer local-dev-token' },
+      payload: validPurchase,
+    });
+    expect(res.statusCode).toBe(202);
+    expect(enqueued[0].event.source).toBe('browser');
+  });
 });
