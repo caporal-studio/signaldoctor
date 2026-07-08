@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@signaldoctor/schema": "workspace:*",
+    "@signaldoctor/tracking-plan": "workspace:*",
     "bullmq": "^5.34.0",
     "ioredis": "^5.4.0",
     "pg": "^8.13.0"

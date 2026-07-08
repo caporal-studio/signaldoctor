@@ -97,6 +97,9 @@ importers:
       '@signaldoctor/schema':
         specifier: workspace:*
         version: link:../../packages/schema
+      '@signaldoctor/tracking-plan':
+        specifier: workspace:*
+        version: link:../../packages/tracking-plan
       bullmq:
         specifier: ^5.34.0
         version: 5.79.2
