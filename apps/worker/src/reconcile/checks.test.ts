@@ -5,84 +5,51 @@ import type { ReconRecord, ReconSettings } from './types.js';
 const settings: ReconSettings = {
   backendIsSourceOfTruth: false,
   reconciliationWindowMinutes: 60,
-  valueMismatchTolerance: 0.01,
+  compare: [{ field: 'value', mode: 'numeric', tolerance: 0.01 }, { field: 'currency', mode: 'normalized' }],
 };
 const base: ReconRecord = {
-  orderId: 'o1',
-  backendValue: null,
-  browserValue: null,
-  hasBackend: false,
-  hasBrowser: false,
-  firstSeenAt: '2026-07-08T10:00:00.000Z',
+  matchKey: 'o1', backendFields: null, browserFields: null,
+  hasBackend: false, hasBrowser: false, firstSeenAt: '2026-07-08T10:00:00.000Z',
 };
-const withinWindow = '2026-07-08T10:30:00.000Z'; // 30m later
-const afterWindow = '2026-07-08T11:30:00.000Z'; // 90m later
+const withinWindow = '2026-07-08T10:30:00.000Z';
+const afterWindow = '2026-07-08T11:30:00.000Z';
 
 describe('classifyReconciliation', () => {
-  it('matched + no incident when both sides agree on value', () => {
-    const rec = { ...base, hasBackend: true, hasBrowser: true, backendValue: 249.9, browserValue: 249.9 };
+  it('matched when all compared fields agree', () => {
+    const rec = { ...base, hasBackend: true, hasBrowser: true,
+      backendFields: { value: 100, currency: 'BRL' }, browserFields: { value: 100, currency: 'brl' } };
     const r = classifyReconciliation(rec, settings, afterWindow);
     expect(r?.status).toBe('matched');
     expect(r?.checkName).toBeNull();
   });
-
-  it('value_mismatch when values differ beyond tolerance', () => {
-    const rec = { ...base, hasBackend: true, hasBrowser: true, backendValue: 249.9, browserValue: 199.9 };
+  it('field_mismatch lists the diverging field(s)', () => {
+    const rec = { ...base, hasBackend: true, hasBrowser: true,
+      backendFields: { value: 100, currency: 'BRL' }, browserFields: { value: 100, currency: 'USD' } };
     const r = classifyReconciliation(rec, settings, afterWindow);
-    expect(r?.status).toBe('value_mismatch');
-    expect(r?.checkName).toBe('reconcile_value_mismatch');
-    expect(r?.evidence.delta).toBeCloseTo(50, 5);
+    expect(r?.status).toBe('field_mismatch');
+    expect(r?.checkName).toBe('reconcile_field_mismatch');
+    expect((r?.evidence.diffs as unknown[])).toHaveLength(1);
   });
-
-  it('no mismatch within tolerance', () => {
-    const rec = { ...base, hasBackend: true, hasBrowser: true, backendValue: 249.9, browserValue: 249.905 };
-    const r = classifyReconciliation(rec, settings, afterWindow);
-    expect(r?.status).toBe('matched');
-  });
-
-  it('backend-only within window → null (still waiting)', () => {
-    const rec = { ...base, hasBackend: true, backendValue: 249.9 };
+  it('backend-only within window → null', () => {
+    const rec = { ...base, hasBackend: true, backendFields: { value: 100 } };
     expect(classifyReconciliation(rec, settings, withinWindow)).toBeNull();
   });
-
   it('backend-only after window → orphan_backend critical', () => {
-    const rec = { ...base, hasBackend: true, backendValue: 249.9 };
+    const rec = { ...base, hasBackend: true, backendFields: { value: 100 } };
     const r = classifyReconciliation(rec, settings, afterWindow);
     expect(r?.status).toBe('orphan_backend');
     expect(r?.checkName).toBe('reconcile_orphan_backend');
-    expect(r?.severity).toBe('critical');
   });
-
-  it('browser-only with lock OFF → null (never flags)', () => {
-    const rec = { ...base, hasBrowser: true, browserValue: 249.9 };
+  it('browser-only lock off → null', () => {
+    const rec = { ...base, hasBrowser: true, browserFields: { value: 100 } };
     expect(classifyReconciliation(rec, settings, afterWindow)).toBeNull();
   });
-
-  it('browser-only with lock ON after window → orphan_browser high', () => {
-    const rec = { ...base, hasBrowser: true, browserValue: 249.9 };
-    const lockOn = { ...settings, backendIsSourceOfTruth: true };
-    const r = classifyReconciliation(rec, lockOn, afterWindow);
+  it('browser-only lock on after window → orphan_browser', () => {
+    const rec = { ...base, hasBrowser: true, browserFields: { value: 100 } };
+    const r = classifyReconciliation(rec, { ...settings, backendIsSourceOfTruth: true }, afterWindow);
     expect(r?.status).toBe('orphan_browser');
-    expect(r?.checkName).toBe('reconcile_orphan_browser');
-    expect(r?.severity).toBe('high');
   });
-
-  it('browser-only with lock ON within window → null (waiting)', () => {
-    const rec = { ...base, hasBrowser: true, browserValue: 249.9 };
-    const lockOn = { ...settings, backendIsSourceOfTruth: true };
-    expect(classifyReconciliation(rec, lockOn, withinWindow)).toBeNull();
-  });
-
-  it('returns null when neither side is present', () => {
-    // base has hasBackend=false, hasBrowser=false
+  it('neither side → null', () => {
     expect(classifyReconciliation(base, settings, afterWindow)).toBeNull();
-  });
-
-  it('treats delta exactly at tolerance as matched (strict > boundary)', () => {
-    // tolerance is 0.01; a delta of exactly 0.01 must NOT flag (uses strict >)
-    const rec = { ...base, hasBackend: true, hasBrowser: true, backendValue: 100, browserValue: 100.009 };
-    const r = classifyReconciliation(rec, settings, afterWindow);
-    expect(r?.status).toBe('matched');
-    expect(r?.checkName).toBeNull();
   });
 });

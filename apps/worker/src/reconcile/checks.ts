@@ -1,3 +1,4 @@
+import { compareFields } from './compare.js';
 import type { ReconRecord, ReconSettings, ReconCheckResult } from './types.js';
 
 function windowElapsed(firstSeenAt: string, nowIso: string, minutes: number): boolean {
@@ -11,53 +12,33 @@ export function classifyReconciliation(
   nowIso: string,
 ): ReconCheckResult {
   if (rec.hasBackend && rec.hasBrowser) {
-    const b = rec.backendValue ?? 0;
-    const w = rec.browserValue ?? 0;
-    const delta = Math.abs(b - w);
-    if (delta > settings.valueMismatchTolerance) {
+    const diffs = compareFields(settings.compare, rec.backendFields ?? {}, rec.browserFields ?? {});
+    if (diffs.length > 0) {
       return {
-        status: 'value_mismatch',
-        checkName: 'reconcile_value_mismatch',
+        status: 'field_mismatch',
+        checkName: 'reconcile_field_mismatch',
         severity: 'high',
-        title: `Divergência de receita: order_id ${rec.orderId} backend ${b} vs browser ${w}`,
-        evidence: { order_id: rec.orderId, backend_value: b, browser_value: w, delta },
+        title: `Divergência de campos: ${rec.matchKey} (${diffs.map((d) => d.field).join(', ')})`,
+        evidence: { match_key: rec.matchKey, diffs },
       };
     }
-    return {
-      status: 'matched',
-      checkName: null,
-      severity: 'high',
-      title: `Reconciliado: order_id ${rec.orderId}`,
-      evidence: { order_id: rec.orderId },
-    };
+    return { status: 'matched', checkName: null, severity: 'high',
+      title: `Reconciliado: ${rec.matchKey}`, evidence: { match_key: rec.matchKey } };
   }
 
   if (rec.hasBackend && !rec.hasBrowser) {
     if (!windowElapsed(rec.firstSeenAt, nowIso, settings.reconciliationWindowMinutes)) return null;
-    return {
-      status: 'orphan_backend',
-      checkName: 'reconcile_orphan_backend',
-      severity: 'critical',
-      title: `Compra sem evento de browser: order_id ${rec.orderId}`,
-      evidence: {
-        order_id: rec.orderId,
-        backend_value: rec.backendValue,
-        first_seen_at: rec.firstSeenAt,
-        window_minutes: settings.reconciliationWindowMinutes,
-      },
-    };
+    return { status: 'orphan_backend', checkName: 'reconcile_orphan_backend', severity: 'critical',
+      title: `Registro sem evento de browser: ${rec.matchKey}`,
+      evidence: { match_key: rec.matchKey, backend_fields: rec.backendFields, first_seen_at: rec.firstSeenAt, window_minutes: settings.reconciliationWindowMinutes } };
   }
 
   if (!rec.hasBackend && rec.hasBrowser) {
     if (!settings.backendIsSourceOfTruth) return null;
     if (!windowElapsed(rec.firstSeenAt, nowIso, settings.reconciliationWindowMinutes)) return null;
-    return {
-      status: 'orphan_browser',
-      checkName: 'reconcile_orphan_browser',
-      severity: 'high',
-      title: `Evento sem pedido real: order_id ${rec.orderId}`,
-      evidence: { order_id: rec.orderId, browser_value: rec.browserValue, first_seen_at: rec.firstSeenAt },
-    };
+    return { status: 'orphan_browser', checkName: 'reconcile_orphan_browser', severity: 'high',
+      title: `Evento sem registro no backend: ${rec.matchKey}`,
+      evidence: { match_key: rec.matchKey, browser_fields: rec.browserFields, first_seen_at: rec.firstSeenAt } };
   }
 
   return null;
