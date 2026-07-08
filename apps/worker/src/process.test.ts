@@ -37,6 +37,7 @@ function fakeStore(prior: { order_id: string; received_at: string } | null): {
       firstSeenAt: '2026-07-07T10:00:00.000Z',
     }),
     setReconciliationStatus: async () => {},
+    recordDiscovery: async () => {},
   };
   return { store, incidents };
 }

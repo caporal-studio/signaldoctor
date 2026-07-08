@@ -4,6 +4,7 @@ import { checkMissingRequiredField } from './checks/missing-required-field.js';
 import { checkDuplicateEvent } from './checks/duplicate-event.js';
 import { reconcileArrival } from './reconcile/reconcile.js';
 import type { ReconRecord, BaseReconSettings, PersistedStatus } from './reconcile/types.js';
+import { deriveDiscovery } from './discover.js';
 
 export type EventJob = { projectId: string; event: CanonicalEvent; receivedAt: string };
 
@@ -30,6 +31,7 @@ export type Store = {
     eventId: string; fields: Record<string, unknown>; occurredAt: string; eventName?: string;
   }): Promise<ReconRecord>;
   setReconciliationStatus(projectId: string, matchKey: string, status: PersistedStatus): Promise<void>;
+  recordDiscovery(projectId: string, eventName: string, fields: string[]): Promise<void>;
 };
 
 export async function processEvent(
@@ -38,6 +40,10 @@ export async function processEvent(
   plan: TrackingPlan,
 ): Promise<{ eventId: string; incidents: number }> {
   const eventId = await store.insertEvent(job);
+
+  const d = deriveDiscovery(job.event, plan);
+  if (d) await store.recordDiscovery(job.projectId, d.eventName, d.fields);
+
   const results = [];
 
   const missing = checkMissingRequiredField(job.event, undefined);
