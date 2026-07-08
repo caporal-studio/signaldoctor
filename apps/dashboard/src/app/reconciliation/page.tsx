@@ -9,8 +9,8 @@ export default async function ReconciliationPage() {
       <h1>Reconciliation</h1>
       <p>
         Pedidos: {summary.total} · Reconciliados: {summary.matched} · Compras sem browser:{' '}
-        {summary.orphan_backend} · Eventos sem pedido: {summary.orphan_browser} · Divergências de valor:{' '}
-        {summary.value_mismatch}
+        {summary.orphan_backend} · Eventos sem pedido: {summary.orphan_browser} · Divergências de campos:{' '}
+        {summary.field_mismatch}
       </p>
       {rows.length === 0 && <p>Nenhuma reconciliação ainda.</p>}
       <table style={{ borderCollapse: 'collapse', width: '100%' }}>

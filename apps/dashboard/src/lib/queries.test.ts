@@ -34,10 +34,14 @@ describe('formatReconStatus', () => {
     expect(formatReconStatus('matched')).toBe('Reconciliado');
     expect(formatReconStatus('orphan_backend')).toBe('Compra sem evento de browser');
     expect(formatReconStatus('orphan_browser')).toBe('Evento sem pedido real');
-    expect(formatReconStatus('value_mismatch')).toBe('Divergência de valor');
+    expect(formatReconStatus('field_mismatch')).toBe('Divergência de campos');
   });
 
   it('falls back to the raw status when unknown', () => {
     expect(formatReconStatus('weird')).toBe('weird');
+  });
+
+  it('labels field_mismatch', () => {
+    expect(formatReconStatus('field_mismatch')).toBe('Divergência de campos');
   });
 });

@@ -40,6 +40,9 @@ services:
     environment:
       DATABASE_URL: postgres://signal:signal@postgres:5432/signaldoctor
       REDIS_URL: redis://redis:6379
+      TRACKING_PLAN_PATH: /config/signaldoctor.yaml
+    volumes:
+      - ./signaldoctor.example.yaml:/config/signaldoctor.yaml:ro
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

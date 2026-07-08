@@ -52,7 +52,7 @@ const RECON_LABELS: Record<string, string> = {
   matched: 'Reconciliado',
   orphan_backend: 'Compra sem evento de browser',
   orphan_browser: 'Evento sem pedido real',
-  value_mismatch: 'Divergência de valor',
+  field_mismatch: 'Divergência de campos',
 };
 
 export function formatReconStatus(status: string): string {
@@ -68,7 +68,7 @@ export async function listReconciliations(): Promise<ReconciliationRow[]> {
 }
 
 export async function reconciliationSummary(): Promise<{
-  total: number; matched: number; orphan_backend: number; orphan_browser: number; value_mismatch: number;
+  total: number; matched: number; orphan_backend: number; orphan_browser: number; field_mismatch: number;
 }> {
   const { rows } = await getPool().query(
     `SELECT status, count(*)::int AS n FROM reconciliations GROUP BY status`,
@@ -81,6 +81,16 @@ export async function reconciliationSummary(): Promise<{
     matched: by.matched ?? 0,
     orphan_backend: by.orphan_backend ?? 0,
     orphan_browser: by.orphan_browser ?? 0,
-    value_mismatch: by.value_mismatch ?? 0,
+    field_mismatch: by.field_mismatch ?? 0,
   };
+}
+
+export type DiscoveredEventRow = { event_name: string; observed_fields: string[]; count: string; last_seen_at: string };
+
+export async function listDiscoveredEvents(): Promise<DiscoveredEventRow[]> {
+  const { rows } = await getPool().query(
+    `SELECT event_name, observed_fields, count, last_seen_at
+     FROM discovered_events ORDER BY count DESC LIMIT 200`,
+  );
+  return rows as DiscoveredEventRow[];
 }

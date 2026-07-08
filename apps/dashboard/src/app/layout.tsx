@@ -9,6 +9,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <a href="/incidents">Incidents</a>
           <a href="/events">Events</a>
           <a href="/reconciliation">Reconciliation</a>
+          <a href="/discovered">Discovered</a>
         </nav>
         {children}
       </body>
