@@ -55,3 +55,45 @@ describe('parseTrackingPlan', () => {
     expect(EMPTY_PLAN.events).toEqual({});
   });
 });
+
+describe('webhooks block', () => {
+  const wh = `
+events:
+  purchase_completed:
+    reconcile:
+      match_key: order_id
+      compare:
+        - { field: value, mode: numeric, tolerance: 0.01 }
+webhooks:
+  woocommerce:
+    secret_env: WEBHOOK_SECRET_WOOCOMMERCE
+    event_name: purchase_completed
+    map:
+      order_id: "id"
+      value: "total"
+      email: "billing.email"
+`;
+  it('parses a webhooks block with a field map', () => {
+    const r = parseTrackingPlan(wh);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.plan.webhooks.woocommerce.event_name).toBe('purchase_completed');
+      expect(r.plan.webhooks.woocommerce.secret_env).toBe('WEBHOOK_SECRET_WOOCOMMERCE');
+      expect(r.plan.webhooks.woocommerce.map.email).toBe('billing.email');
+    }
+  });
+  it('defaults webhooks to empty when absent', () => {
+    const r = parseTrackingPlan('events:\n  x: {}\n');
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.plan.webhooks).toEqual({});
+  });
+  it('rejects a webhook missing secret_env', () => {
+    const bad = `webhooks:\n  woo:\n    event_name: purchase_completed\n    map:\n      order_id: id\n`;
+    const r = parseTrackingPlan(bad);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/secret_env/);
+  });
+  it('EMPTY_PLAN has empty webhooks', () => {
+    expect(EMPTY_PLAN.webhooks).toEqual({});
+  });
+});

@@ -17,17 +17,25 @@ const eventSpecSchema = z.object({
   reconcile: reconcileSchema.optional(),
 });
 
+const webhookSpecSchema = z.object({
+  secret_env: z.string().min(1),
+  event_name: z.string().min(1),
+  map: z.record(z.string(), z.string()).default({}),
+});
+
 const trackingPlanSchema = z.object({
   events: z.record(z.string(), eventSpecSchema).default({}),
+  webhooks: z.record(z.string(), webhookSpecSchema).default({}),
 });
 
 export type CompareMode = 'exact' | 'numeric' | 'normalized';
 export type CompareField = { field: string; mode: CompareMode; tolerance?: number };
 export type ReconcileSpec = { match_key: string; compare: CompareField[] };
 export type EventSpec = { required?: string[]; reconcile?: ReconcileSpec };
-export type TrackingPlan = { events: Record<string, EventSpec> };
+export type WebhookSpec = { secret_env: string; event_name: string; map: Record<string, string> };
+export type TrackingPlan = { events: Record<string, EventSpec>; webhooks: Record<string, WebhookSpec> };
 
-export const EMPTY_PLAN: TrackingPlan = { events: {} };
+export const EMPTY_PLAN: TrackingPlan = { events: {}, webhooks: {} };
 
 export function parseTrackingPlan(
   yamlText: string,
