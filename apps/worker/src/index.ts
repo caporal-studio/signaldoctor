@@ -1,13 +1,12 @@
 import { Worker } from 'bullmq';
-import { EMPTY_PLAN } from '@signaldoctor/tracking-plan';
 import { processEvent, type EventJob } from './process.js';
 import { pgStore } from './db.js';
 import { runSweep } from './reconcile/sweep.js';
+import { loadPlan } from './plan.js';
 
 const QUEUE_NAME = 'events';
 
-// TODO(release-0.3 task 7): load the real TrackingPlan at boot instead of EMPTY_PLAN.
-const plan = EMPTY_PLAN;
+const plan = loadPlan();
 
 const worker = new Worker<EventJob>(
   QUEUE_NAME,

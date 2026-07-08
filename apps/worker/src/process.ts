@@ -46,7 +46,7 @@ export async function processEvent(
 
   const results = [];
 
-  const missing = checkMissingRequiredField(job.event, undefined);
+  const missing = checkMissingRequiredField(job.event, plan.events[job.event.event_name]?.required);
   if (missing) results.push(missing);
 
   if (job.event.order_id) {
