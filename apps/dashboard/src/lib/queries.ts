@@ -41,10 +41,10 @@ export async function listEvents(): Promise<EventRow[]> {
 }
 
 export type ReconciliationRow = {
-  order_id: string;
+  match_key: string;
   status: string;
-  backend_value: string | null;
-  browser_value: string | null;
+  backend_fields: Record<string, unknown> | null;
+  browser_fields: Record<string, unknown> | null;
   first_seen_at: string;
 };
 
@@ -60,8 +60,9 @@ export function formatReconStatus(status: string): string {
 }
 
 export async function listReconciliations(): Promise<ReconciliationRow[]> {
+  // order_id is the generic match-key column (0.3); backend/browser_fields are JSONB.
   const { rows } = await getPool().query(
-    `SELECT order_id, status, backend_value, browser_value, first_seen_at
+    `SELECT order_id AS match_key, status, backend_fields, browser_fields, first_seen_at
      FROM reconciliations ORDER BY first_seen_at DESC LIMIT 200`,
   );
   return rows as ReconciliationRow[];
