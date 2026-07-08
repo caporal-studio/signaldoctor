@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatIncidentTitle, type IncidentRow } from './queries.js';
+import { formatIncidentTitle, formatReconStatus, type IncidentRow } from './queries.js';
 
 describe('formatIncidentTitle', () => {
   it('prefixes critical incidents with a marker', () => {
@@ -26,5 +26,18 @@ describe('formatIncidentTitle', () => {
       evidence: {},
     };
     expect(formatIncidentTitle(row)).toMatch(/^\[AVISO\]/);
+  });
+});
+
+describe('formatReconStatus', () => {
+  it('labels each status in pt-BR', () => {
+    expect(formatReconStatus('matched')).toBe('Reconciliado');
+    expect(formatReconStatus('orphan_backend')).toBe('Compra sem evento de browser');
+    expect(formatReconStatus('orphan_browser')).toBe('Evento sem pedido real');
+    expect(formatReconStatus('value_mismatch')).toBe('Divergência de valor');
+  });
+
+  it('falls back to the raw status when unknown', () => {
+    expect(formatReconStatus('weird')).toBe('weird');
   });
 });
