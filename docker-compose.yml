@@ -31,6 +31,9 @@ services:
       COLLECTOR_TOKEN: local-dev-token
       PROJECT_ID: project_local
       PORT: 8080
+      TRACKING_PLAN_PATH: /config/signaldoctor.yaml
+    volumes:
+      - ./signaldoctor.example.yaml:/config/signaldoctor.yaml:ro
     ports: ['8080:8080']
     depends_on:
       redis: { condition: service_healthy }
