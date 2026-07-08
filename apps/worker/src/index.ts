@@ -1,6 +1,7 @@
 import { Worker } from 'bullmq';
 import { processEvent, type EventJob } from './process.js';
 import { pgStore } from './db.js';
+import { runSweep } from './reconcile/sweep.js';
 
 const QUEUE_NAME = 'events';
 
@@ -18,3 +19,14 @@ worker.on('failed', (job, err) => {
 });
 
 console.log('worker started, draining queue:', QUEUE_NAME);
+
+const SWEEP_INTERVAL_MS = Number(process.env.SWEEP_INTERVAL_MS ?? 60_000);
+const SWEEP_PROJECT_ID = process.env.PROJECT_ID ?? 'project_local';
+
+setInterval(() => {
+  runSweep(SWEEP_PROJECT_ID, pgStore, new Date().toISOString())
+    .then((r) => { if (r.flagged > 0) console.log(`sweep flagged ${r.flagged} orphan(s)`); })
+    .catch((err) => console.error('sweep error:', err.message));
+}, SWEEP_INTERVAL_MS);
+
+console.log(`sweep scheduled every ${SWEEP_INTERVAL_MS}ms for ${SWEEP_PROJECT_ID}`);

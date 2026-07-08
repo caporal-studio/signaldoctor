@@ -1,9 +1,10 @@
 import pg from 'pg';
 import type { Store, EventJob, IncidentRow } from './process.js';
+import type { SweepStore } from './reconcile/sweep.js';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
-export const pgStore: Store = {
+export const pgStore: Store & SweepStore = {
   async insertEvent(job: EventJob): Promise<string> {
     const { rows } = await pool.query(
       `INSERT INTO events (project_id, event_name, event_type, occurred_at, received_at, order_id, payload)
@@ -81,6 +82,33 @@ export const pgStore: Store = {
       `UPDATE reconciliations SET status = $3, reconciled_at = now()
        WHERE project_id = $1 AND order_id = $2`,
       [projectId, orderId, status],
+    );
+  },
+
+  async listUnresolvedReconciliations(projectId) {
+    // one-sided rows not yet moved to a terminal orphan/mismatch status
+    const { rows } = await pool.query(
+      `SELECT order_id, backend_event_id, browser_event_id, backend_value, browser_value, first_seen_at
+       FROM reconciliations
+       WHERE project_id = $1
+         AND status NOT IN ('orphan_backend','orphan_browser','value_mismatch','matched')`,
+      [projectId],
+    );
+    return rows.map((row) => ({
+      orderId: row.order_id,
+      backendValue: row.backend_value === null ? null : Number(row.backend_value),
+      browserValue: row.browser_value === null ? null : Number(row.browser_value),
+      hasBackend: row.backend_event_id !== null,
+      hasBrowser: row.browser_event_id !== null,
+      firstSeenAt: new Date(row.first_seen_at).toISOString(),
+    }));
+  },
+
+  async insertReconIncident(i) {
+    await pool.query(
+      `INSERT INTO incidents (project_id, event_id, check_name, severity, title, evidence)
+       VALUES ($1, NULL, $2, $3, $4, $5)`,
+      [i.projectId, i.checkName, i.severity, i.title, JSON.stringify(i.evidence)],
     );
   },
 };
