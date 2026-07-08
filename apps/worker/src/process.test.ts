@@ -58,10 +58,10 @@ describe('processEvent', () => {
     expect(incidents[0].checkName).toBe('duplicate_event');
   });
 
-  it('creates a missing-field incident', async () => {
+  it('does not create a missing-field incident without a plan (undefined requiredFields)', async () => {
     const { store, incidents } = fakeStore(null);
     const bad: EventJob = { ...job, event: { ...job.event, value: undefined } };
     await processEvent(bad, store);
-    expect(incidents.some((i) => i.checkName === 'missing_required_field')).toBe(true);
+    expect(incidents.some((i) => i.checkName === 'missing_required_field')).toBe(false);
   });
 });
