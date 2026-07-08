@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { reconcileArrival } from './reconcile.js';
-import type { ReconRecord, ReconSettings, ReconStatus } from './types.js';
+import { runSweep } from './sweep.js';
+import type { ReconRecord, ReconSettings, PersistedStatus } from './types.js';
 import type { EventJob } from '../process.js';
 
 const settings: ReconSettings = {
@@ -10,11 +11,11 @@ const settings: ReconSettings = {
 };
 
 function makeStore(mergedAfterUpsert: ReconRecord) {
-  const statuses: { orderId: string; status: ReconStatus }[] = [];
+  const statuses: { orderId: string; status: PersistedStatus }[] = [];
   const store = {
     getProjectSettings: async () => settings,
     upsertReconciliationSide: async () => mergedAfterUpsert,
-    setReconciliationStatus: async (_p: string, orderId: string, status: ReconStatus) => {
+    setReconciliationStatus: async (_p: string, orderId: string, status: PersistedStatus) => {
       statuses.push({ orderId, status });
     },
   };
@@ -49,7 +50,7 @@ describe('reconcileArrival', () => {
     expect(statuses.at(-1)).toEqual({ orderId: 'o1', status: 'value_mismatch' });
   });
 
-  it('when only this side present within window, returns null but still records status', async () => {
+  it('backend-only within window returns null and persists PENDING (not a terminal status)', async () => {
     const merged: ReconRecord = {
       orderId: 'o1', backendValue: 249.9, browserValue: null,
       hasBackend: true, hasBrowser: false, firstSeenAt: '2026-07-08T10:00:00.000Z',
@@ -57,8 +58,44 @@ describe('reconcileArrival', () => {
     const { store, statuses } = makeStore(merged);
     const r = await reconcileArrival(purchaseJob('backend', 249.9), 'evt-1', store, '2026-07-08T10:05:00.000Z');
     expect(r).toBeNull();
-    // status persisted reflects the current (pending) classification derivation
-    expect(statuses.length).toBe(1);
+    // Must be 'pending', NOT 'orphan_backend'. Persisting a terminal status here would
+    // hide the row from the sweep's listUnresolvedReconciliations and the orphan would
+    // silently never be flagged.
+    expect(statuses.at(-1)).toEqual({ orderId: 'o1', status: 'pending' });
+  });
+
+  it('regression: a backend orphan that arrives within window IS flagged by a later sweep', async () => {
+    // 1. Backend order arrives within the window → arrival persists 'pending', no incident yet.
+    const merged: ReconRecord = {
+      orderId: 'o1', backendValue: 249.9, browserValue: null,
+      hasBackend: true, hasBrowser: false, firstSeenAt: '2026-07-08T10:00:00.000Z',
+    };
+    const persisted: { orderId: string; status: PersistedStatus }[] = [];
+    const incidents: { checkName: string }[] = [];
+    let currentStatus: PersistedStatus = 'pending';
+    const store = {
+      getProjectSettings: async () => settings,
+      upsertReconciliationSide: async () => merged,
+      setReconciliationStatus: async (_p: string, orderId: string, status: PersistedStatus) => {
+        currentStatus = status;
+        persisted.push({ orderId, status });
+      },
+      // Sweep sees the row only while it is non-terminal (i.e. 'pending').
+      listUnresolvedReconciliations: async () =>
+        currentStatus === 'pending' ? [merged] : [],
+      insertReconIncident: async (i: { checkName: string }) => { incidents.push(i); },
+    };
+
+    const arrival = await reconcileArrival(purchaseJob('backend', 249.9), 'evt-1', store, '2026-07-08T10:05:00.000Z');
+    expect(arrival).toBeNull();
+    expect(currentStatus).toBe('pending');
+    expect(incidents).toHaveLength(0);
+
+    // 2. Window elapses; sweep runs 90m after first_seen → must flag the orphan.
+    const sweep = await runSweep('project_local', store, '2026-07-08T11:30:00.000Z');
+    expect(sweep.flagged).toBe(1);
+    expect(incidents[0].checkName).toBe('reconcile_orphan_backend');
+    expect(currentStatus).toBe('orphan_backend');
   });
 
   it('ignores non-purchase events (no order to reconcile)', async () => {

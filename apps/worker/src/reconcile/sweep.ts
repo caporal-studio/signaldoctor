@@ -1,5 +1,5 @@
 import { classifyReconciliation } from './checks.js';
-import type { ReconRecord, ReconSettings, ReconStatus } from './types.js';
+import type { ReconRecord, ReconSettings, PersistedStatus } from './types.js';
 
 export type { ReconRecord, ReconSettings, ReconStatus } from './types.js';
 
@@ -15,7 +15,7 @@ export type IncidentInput = {
 export type SweepStore = {
   getProjectSettings(projectId: string): Promise<ReconSettings>;
   listUnresolvedReconciliations(projectId: string): Promise<ReconRecord[]>;
-  setReconciliationStatus(projectId: string, orderId: string, status: ReconStatus): Promise<void>;
+  setReconciliationStatus(projectId: string, orderId: string, status: PersistedStatus): Promise<void>;
   insertReconIncident(i: IncidentInput): Promise<void>;
 };
 

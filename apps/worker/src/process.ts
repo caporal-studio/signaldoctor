@@ -2,7 +2,7 @@ import type { CanonicalEvent } from '@signaldoctor/schema';
 import { checkMissingRequiredField } from './checks/missing-required-field.js';
 import { checkDuplicateEvent } from './checks/duplicate-event.js';
 import { reconcileArrival } from './reconcile/reconcile.js';
-import type { ReconRecord, ReconSettings, ReconStatus } from './reconcile/types.js';
+import type { ReconRecord, ReconSettings, PersistedStatus } from './reconcile/types.js';
 
 export type EventJob = { projectId: string; event: CanonicalEvent; receivedAt: string };
 
@@ -28,7 +28,7 @@ export type Store = {
     projectId: string; orderId: string; side: 'backend' | 'browser';
     eventId: string; value: number | null; occurredAt: string;
   }): Promise<ReconRecord>;
-  setReconciliationStatus(projectId: string, orderId: string, status: ReconStatus): Promise<void>;
+  setReconciliationStatus(projectId: string, orderId: string, status: PersistedStatus): Promise<void>;
 };
 
 export async function processEvent(

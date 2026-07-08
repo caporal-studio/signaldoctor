@@ -1,6 +1,6 @@
 import type { CanonicalEvent } from '@signaldoctor/schema';
 import { classifyReconciliation } from './checks.js';
-import type { ReconRecord, ReconSettings, ReconStatus, ReconCheckResult } from './types.js';
+import type { ReconRecord, ReconSettings, PersistedStatus, ReconCheckResult } from './types.js';
 
 export type EventJob = { projectId: string; event: CanonicalEvent; receivedAt: string };
 
@@ -10,7 +10,7 @@ export type ReconStore = {
     projectId: string; orderId: string; side: 'backend' | 'browser';
     eventId: string; value: number | null; occurredAt: string;
   }): Promise<ReconRecord>;
-  setReconciliationStatus(projectId: string, orderId: string, status: ReconStatus): Promise<void>;
+  setReconciliationStatus(projectId: string, orderId: string, status: PersistedStatus): Promise<void>;
 };
 
 const RECONCILABLE_EVENTS = new Set(['purchase_completed']);
@@ -35,16 +35,12 @@ export async function reconcileArrival(
   });
 
   const result = classifyReconciliation(merged, settings, nowIso);
-  // Persist the derived status when we have a terminal classification.
-  // Within-window pending states classify to null; record a pending status so the
-  // sweep can find it. We use the merged record's presence to pick the pending status.
-  const status: ReconStatus = result
-    ? result.status
-    : merged.hasBackend && merged.hasBrowser
-      ? 'matched'
-      : merged.hasBackend
-        ? 'orphan_backend'
-        : 'orphan_browser';
+  // A non-null result is a terminal classification (matched / orphan / mismatch) — persist it.
+  // A null result means "not decided yet" (still within the window, or lock off): persist the
+  // non-terminal 'pending' status so the sweep's listUnresolvedReconciliations still picks the
+  // row up once the window elapses. Persisting a terminal status here would hide the row from
+  // the sweep and the orphan would silently never be flagged.
+  const status: PersistedStatus = result ? result.status : 'pending';
   await store.setReconciliationStatus(job.projectId, job.event.order_id, status);
 
   return result;

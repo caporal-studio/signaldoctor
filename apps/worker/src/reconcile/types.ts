@@ -1,4 +1,7 @@
 export type ReconStatus = 'matched' | 'orphan_backend' | 'orphan_browser' | 'value_mismatch';
+// A row that has not yet reached a terminal classification carries 'pending'.
+// The sweep only picks up rows in this non-terminal state; terminal rows are excluded.
+export type PersistedStatus = ReconStatus | 'pending';
 export type ReconSettings = {
   backendIsSourceOfTruth: boolean;
   reconciliationWindowMinutes: number;
