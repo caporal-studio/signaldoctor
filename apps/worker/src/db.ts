@@ -121,10 +121,10 @@ export const pgStore: Store & SweepStore = {
       `INSERT INTO discovered_events (project_id, event_name, observed_fields, count, last_seen_at)
        VALUES ($1,$2,$3::jsonb,1,now())
        ON CONFLICT (project_id, event_name) DO UPDATE SET
-         observed_fields = (
+         observed_fields = COALESCE((
            SELECT jsonb_agg(DISTINCT f) FROM jsonb_array_elements_text(
              discovered_events.observed_fields || EXCLUDED.observed_fields) AS f
-         ),
+         ), '[]'::jsonb),
          count = discovered_events.count + 1,
          last_seen_at = now()`,
       [projectId, eventName, JSON.stringify(fields)],
