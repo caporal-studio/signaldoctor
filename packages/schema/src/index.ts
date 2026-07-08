@@ -18,6 +18,7 @@ export const canonicalEventSchema = z.object({
   fbclid: z.string().nullable().optional(),
   ttclid: z.string().nullable().optional(),
   destination: z.array(z.string()).optional(),
+  source: z.enum(['browser', 'backend']).default('browser'),
 });
 
 export type CanonicalEvent = z.infer<typeof canonicalEventSchema>;

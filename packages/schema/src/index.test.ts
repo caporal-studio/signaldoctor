@@ -39,3 +39,22 @@ describe('validateEvent', () => {
     );
   });
 });
+
+describe('source field', () => {
+  it("defaults source to 'browser' when absent", () => {
+    const r = validateEvent(validPurchase);
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.source).toBe('browser');
+  });
+
+  it("accepts source 'backend'", () => {
+    const r = validateEvent({ ...validPurchase, source: 'backend' });
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.source).toBe('backend');
+  });
+
+  it('rejects an unknown source', () => {
+    const r = validateEvent({ ...validPurchase, source: 'server' });
+    expect(r.success).toBe(false);
+  });
+});
