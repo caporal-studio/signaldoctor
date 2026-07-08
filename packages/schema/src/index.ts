@@ -1,24 +1,27 @@
 import { z } from 'zod';
 
-export const canonicalEventSchema = z.object({
-  event_name: z.string().min(1),
-  event_type: z.string().min(1),
-  timestamp: z.string().datetime(),
-  session_id: z.string().optional(),
-  anonymous_id: z.string().optional(),
-  order_id: z.string().optional(),
-  value: z.number().min(0).optional(),
-  currency: z.enum(['BRL', 'USD', 'EUR']).optional(),
-  page_url: z.string().url().optional(),
-  referrer: z.string().optional(),
-  utm_source: z.string().optional(),
-  utm_medium: z.string().optional(),
-  utm_campaign: z.string().optional(),
-  gclid: z.string().nullable().optional(),
-  fbclid: z.string().nullable().optional(),
-  ttclid: z.string().nullable().optional(),
-  destination: z.array(z.string()).optional(),
-});
+export const canonicalEventSchema = z
+  .object({
+    event_name: z.string().min(1),
+    event_type: z.string().min(1),
+    timestamp: z.string().datetime(),
+    session_id: z.string().optional(),
+    anonymous_id: z.string().optional(),
+    order_id: z.string().optional(),
+    value: z.number().min(0).optional(),
+    currency: z.string().optional(),
+    page_url: z.string().url().optional(),
+    referrer: z.string().optional(),
+    utm_source: z.string().optional(),
+    utm_medium: z.string().optional(),
+    utm_campaign: z.string().optional(),
+    gclid: z.string().nullable().optional(),
+    fbclid: z.string().nullable().optional(),
+    ttclid: z.string().nullable().optional(),
+    destination: z.array(z.string()).optional(),
+    source: z.enum(['browser', 'backend']).default('browser'),
+  })
+  .passthrough();
 
 export type CanonicalEvent = z.infer<typeof canonicalEventSchema>;
 

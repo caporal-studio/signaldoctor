@@ -1,6 +1,19 @@
 import { describe, it, expect } from 'vitest';
 import { processEvent, type Store, type IncidentRow } from './process.js';
 import type { EventJob } from '../../collector/src/queue.js';
+import type { TrackingPlan } from '@signaldoctor/tracking-plan';
+
+const plan: TrackingPlan = {
+  events: {
+    purchase_completed: {
+      required: ['order_id', 'value', 'currency'],
+      reconcile: { match_key: 'order_id', compare: [
+        { field: 'value', mode: 'numeric', tolerance: 0.01 },
+        { field: 'currency', mode: 'normalized' },
+      ] },
+    },
+  },
+};
 
 function fakeStore(prior: { order_id: string; received_at: string } | null): {
   store: Store;
@@ -11,6 +24,20 @@ function fakeStore(prior: { order_id: string; received_at: string } | null): {
     insertEvent: async () => 'evt-1',
     findRecentByOrderId: async () => prior,
     insertIncident: async (i) => { incidents.push(i); },
+    getProjectSettings: async () => ({
+      backendIsSourceOfTruth: false,
+      reconciliationWindowMinutes: 60,
+    }),
+    upsertReconciliationSide: async ({ matchKey, side, fields }) => ({
+      matchKey,
+      backendFields: side === 'backend' ? fields : null,
+      browserFields: side === 'browser' ? fields : null,
+      hasBackend: side === 'backend',
+      hasBrowser: side === 'browser',
+      firstSeenAt: '2026-07-07T10:00:00.000Z',
+    }),
+    setReconciliationStatus: async () => {},
+    recordDiscovery: async () => {},
   };
   return { store, incidents };
 }
@@ -25,28 +52,29 @@ const job: EventJob = {
     order_id: 'o1',
     value: 10,
     currency: 'BRL',
+    source: 'browser',
   },
 };
 
 describe('processEvent', () => {
   it('persists the event and creates no incident for a clean event', async () => {
     const { store, incidents } = fakeStore(null);
-    const r = await processEvent(job, store);
+    const r = await processEvent(job, store, plan);
     expect(r.eventId).toBe('evt-1');
     expect(incidents).toHaveLength(0);
   });
 
   it('creates a duplicate incident when a prior order exists in-window', async () => {
     const { store, incidents } = fakeStore({ order_id: 'o1', received_at: '2026-07-07T10:00:00.000Z' });
-    const r = await processEvent(job, store);
+    const r = await processEvent(job, store, plan);
     expect(r.incidents).toBe(1);
     expect(incidents[0].checkName).toBe('duplicate_event');
   });
 
-  it('creates a missing-field incident', async () => {
+  it('creates a missing-field incident when a required field is absent per the plan', async () => {
     const { store, incidents } = fakeStore(null);
     const bad: EventJob = { ...job, event: { ...job.event, value: undefined } };
-    await processEvent(bad, store);
+    await processEvent(bad, store, plan);
     expect(incidents.some((i) => i.checkName === 'missing_required_field')).toBe(true);
   });
 });

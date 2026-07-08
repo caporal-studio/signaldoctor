@@ -1,0 +1,57 @@
+import { describe, it, expect } from 'vitest';
+import { parseTrackingPlan, EMPTY_PLAN } from './index.js';
+
+const validYaml = `
+events:
+  purchase_completed:
+    required: [order_id, value, currency]
+    reconcile:
+      match_key: order_id
+      compare:
+        - field: value
+          mode: numeric
+          tolerance: 0.01
+        - field: currency
+          mode: normalized
+  lead_captured:
+    required: [lead_id, email]
+    reconcile:
+      match_key: lead_id
+      compare:
+        - field: email
+          mode: normalized
+`;
+
+describe('parseTrackingPlan', () => {
+  it('parses a valid plan', () => {
+    const r = parseTrackingPlan(validYaml);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(Object.keys(r.plan.events)).toEqual(['purchase_completed', 'lead_captured']);
+      expect(r.plan.events.purchase_completed.reconcile?.match_key).toBe('order_id');
+      expect(r.plan.events.lead_captured.reconcile?.compare[0]).toEqual({ field: 'email', mode: 'normalized' });
+    }
+  });
+
+  it('rejects an unknown compare mode', () => {
+    const bad = `events:\n  x:\n    reconcile:\n      match_key: id\n      compare:\n        - field: a\n          mode: fuzzy\n`;
+    const r = parseTrackingPlan(bad);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/mode/);
+  });
+
+  it('rejects malformed YAML with an error message', () => {
+    const r = parseTrackingPlan('events: : :\n  - broken');
+    expect(r.ok).toBe(false);
+  });
+
+  it('accepts an events-only plan with no reconcile block', () => {
+    const r = parseTrackingPlan('events:\n  page_view:\n    required: [url]\n');
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.plan.events.page_view.reconcile).toBeUndefined();
+  });
+
+  it('EMPTY_PLAN has no events', () => {
+    expect(EMPTY_PLAN.events).toEqual({});
+  });
+});

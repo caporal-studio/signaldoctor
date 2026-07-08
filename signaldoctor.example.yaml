@@ -1,0 +1,16 @@
+# SignalDoctor tracking plan. Mount this into the worker at /config/signaldoctor.yaml
+# (see docker-compose.yml). Declare your events, required fields, and reconciliation rules.
+events:
+  purchase_completed:
+    required: [order_id, value, currency]
+    reconcile:
+      match_key: order_id
+      compare:
+        - { field: value, mode: numeric, tolerance: 0.01 }
+        - { field: currency, mode: normalized }
+  lead_captured:
+    required: [lead_id, email]
+    reconcile:
+      match_key: lead_id
+      compare:
+        - { field: email, mode: normalized }

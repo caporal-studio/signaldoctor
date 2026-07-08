@@ -46,4 +46,47 @@ describe('POST /events', () => {
     expect(enqueued[0].projectId).toBe('project_local');
     expect(enqueued[0].event.order_id).toBe('order_789');
   });
+
+  it('preserves source=backend on the enqueued event', async () => {
+    const res = await app().inject({
+      method: 'POST',
+      url: '/events',
+      headers: { authorization: 'Bearer local-dev-token' },
+      payload: { ...validPurchase, source: 'backend' },
+    });
+    expect(res.statusCode).toBe(202);
+    expect(enqueued[0].event.source).toBe('backend');
+  });
+
+  it('defaults source to browser when omitted', async () => {
+    const res = await app().inject({
+      method: 'POST',
+      url: '/events',
+      headers: { authorization: 'Bearer local-dev-token' },
+      payload: validPurchase,
+    });
+    expect(res.statusCode).toBe(202);
+    expect(enqueued[0].event.source).toBe('browser');
+  });
+
+  it('preserves custom fields on a non-purchase event through validate -> enqueue', async () => {
+    const res = await app().inject({
+      method: 'POST',
+      url: '/events',
+      headers: { authorization: 'Bearer local-dev-token' },
+      payload: {
+        event_name: 'lead_captured',
+        event_type: 'lead',
+        timestamp: '2026-07-08T10:00:00Z',
+        source: 'backend',
+        lead_id: 'L123',
+        email: 'User@X.com',
+      },
+    });
+    expect(res.statusCode).toBe(202);
+    expect(enqueued).toHaveLength(1);
+    const event = enqueued[0].event as unknown as Record<string, unknown>;
+    expect(event.lead_id).toBe('L123');
+    expect(event.email).toBe('User@X.com');
+  });
 });

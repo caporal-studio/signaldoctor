@@ -1,0 +1,47 @@
+import { parse as parseYaml } from 'yaml';
+import { z } from 'zod';
+
+const compareFieldSchema = z.object({
+  field: z.string().min(1),
+  mode: z.enum(['exact', 'numeric', 'normalized']),
+  tolerance: z.number().optional(),
+});
+
+const reconcileSchema = z.object({
+  match_key: z.string().min(1),
+  compare: z.array(compareFieldSchema).default([]),
+});
+
+const eventSpecSchema = z.object({
+  required: z.array(z.string()).optional(),
+  reconcile: reconcileSchema.optional(),
+});
+
+const trackingPlanSchema = z.object({
+  events: z.record(z.string(), eventSpecSchema).default({}),
+});
+
+export type CompareMode = 'exact' | 'numeric' | 'normalized';
+export type CompareField = { field: string; mode: CompareMode; tolerance?: number };
+export type ReconcileSpec = { match_key: string; compare: CompareField[] };
+export type EventSpec = { required?: string[]; reconcile?: ReconcileSpec };
+export type TrackingPlan = { events: Record<string, EventSpec> };
+
+export const EMPTY_PLAN: TrackingPlan = { events: {} };
+
+export function parseTrackingPlan(
+  yamlText: string,
+): { ok: true; plan: TrackingPlan } | { ok: false; error: string } {
+  let raw: unknown;
+  try {
+    raw = parseYaml(yamlText);
+  } catch (e) {
+    return { ok: false, error: `YAML parse error: ${(e as Error).message}` };
+  }
+  const result = trackingPlanSchema.safeParse(raw ?? {});
+  if (!result.success) {
+    const msg = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
+    return { ok: false, error: msg };
+  }
+  return { ok: true, plan: result.data as TrackingPlan };
+}
