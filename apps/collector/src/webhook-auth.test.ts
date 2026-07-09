@@ -26,4 +26,16 @@ describe('webhook auth', () => {
   it('rejects when no secret is configured at all', () => {
     expect(checkWebhookAuth('anything', spec)).toBe(false);
   });
+  it('rejects a provided secret of a different length without throwing (constant-time guard)', () => {
+    process.env.WH_TEST_SECRET = 's3cr3t';
+    // A shorter and a longer candidate must both cleanly return false, never throw
+    // (timingSafeEqual throws on length mismatch unless length-guarded first).
+    expect(checkWebhookAuth('s3c', spec)).toBe(false);
+    expect(checkWebhookAuth('s3cr3t-plus-extra', spec)).toBe(false);
+  });
+  it('accepts an exact match regardless of comparison method', () => {
+    process.env.WH_TEST_SECRET = 'a-long-high-entropy-secret-value';
+    expect(checkWebhookAuth('a-long-high-entropy-secret-value', spec)).toBe(true);
+    expect(checkWebhookAuth('a-long-high-entropy-secret-valuX', spec)).toBe(false);
+  });
 });

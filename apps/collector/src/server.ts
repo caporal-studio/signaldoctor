@@ -3,6 +3,7 @@ import { registerEventsRoute } from './routes/events.js';
 import { registerWebhookRoute } from './routes/webhook.js';
 import { enqueueEvent, type EventJob } from './queue.js';
 import { loadPlan } from './plan.js';
+import { assertSecureAuthConfig } from './auth.js';
 import type { TrackingPlan } from '@signaldoctor/tracking-plan';
 
 export function buildServer(opts: {
@@ -19,6 +20,7 @@ export function buildServer(opts: {
 
 // Entrypoint (not used by tests).
 if (import.meta.url === `file://${process.argv[1]}`) {
+  assertSecureAuthConfig(); // refuse to boot on an insecure token in production
   const app = buildServer({
     enqueue: enqueueEvent,
     plan: loadPlan(),
