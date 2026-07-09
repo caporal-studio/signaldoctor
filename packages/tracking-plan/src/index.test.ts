@@ -97,3 +97,27 @@ webhooks:
     expect(EMPTY_PLAN.webhooks).toEqual({});
   });
 });
+
+describe('web_originated flag', () => {
+  it('parses web_originated: true on a reconcile block', () => {
+    const y = `events:
+  purchase_completed:
+    reconcile:
+      match_key: order_id
+      web_originated: true
+      compare:
+        - { field: value, mode: numeric, tolerance: 0.01 }`;
+    const r = parseTrackingPlan(y);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.plan.events.purchase_completed.reconcile?.web_originated).toBe(true);
+  });
+  it('defaults web_originated to false when absent', () => {
+    const y = `events:
+  subscription_renewed:
+    reconcile:
+      match_key: order_id`;
+    const r = parseTrackingPlan(y);
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.plan.events.subscription_renewed.reconcile?.web_originated).toBe(false);
+  });
+});

@@ -9,6 +9,7 @@ const compareFieldSchema = z.object({
 
 const reconcileSchema = z.object({
   match_key: z.string().min(1),
+  web_originated: z.boolean().default(false),
   compare: z.array(compareFieldSchema).default([]),
 });
 
@@ -30,7 +31,7 @@ const trackingPlanSchema = z.object({
 
 export type CompareMode = 'exact' | 'numeric' | 'normalized';
 export type CompareField = { field: string; mode: CompareMode; tolerance?: number };
-export type ReconcileSpec = { match_key: string; compare: CompareField[] };
+export type ReconcileSpec = { match_key: string; web_originated: boolean; compare: CompareField[] };
 export type EventSpec = { required?: string[]; reconcile?: ReconcileSpec };
 export type WebhookSpec = { secret_env: string; event_name: string; map: Record<string, string> };
 export type TrackingPlan = { events: Record<string, EventSpec>; webhooks: Record<string, WebhookSpec> };

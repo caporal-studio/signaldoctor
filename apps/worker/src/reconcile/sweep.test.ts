@@ -7,7 +7,7 @@ const plan: TrackingPlan = {
   events: {
     purchase_completed: {
       required: ['order_id', 'value', 'currency'],
-      reconcile: { match_key: 'order_id', compare: [
+      reconcile: { match_key: 'order_id', web_originated: true, compare: [
         { field: 'value', mode: 'numeric', tolerance: 0.01 },
         { field: 'currency', mode: 'normalized' },
       ] },

@@ -33,7 +33,7 @@ export async function runSweep(
   for (const { rec, eventName } of entries) {
     const spec = plan.events[eventName]?.reconcile;
     if (!spec) continue;
-    const settings = { ...base, compare: spec.compare };
+    const settings = { ...base, compare: spec.compare, webOriginated: spec.web_originated };
     const result = classifyReconciliation(rec, settings, nowIso);
     if (!result || !result.checkName) continue;
     await store.insertReconIncident({

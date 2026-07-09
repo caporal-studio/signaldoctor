@@ -5,6 +5,7 @@ import type { ReconRecord, ReconSettings } from './types.js';
 const settings: ReconSettings = {
   backendIsSourceOfTruth: false,
   reconciliationWindowMinutes: 60,
+  webOriginated: true,
   compare: [{ field: 'value', mode: 'numeric', tolerance: 0.01 }, { field: 'currency', mode: 'normalized' }],
 };
 const base: ReconRecord = {
