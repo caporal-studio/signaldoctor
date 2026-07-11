@@ -41,6 +41,7 @@ function fakeStore(prior: { order_id: string; received_at: string } | null): {
     setReconciliationStatus: async () => {},
     recordDiscovery: async () => {},
     recordFieldStats: async () => {},
+    pruneFieldStats: async () => {},
   };
   return { store, incidents };
 }

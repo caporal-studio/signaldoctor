@@ -188,4 +188,11 @@ export const pgStore: Store & SweepStore & FieldEvalStore = {
       [i.projectId, i.checkName, i.severity, i.title, JSON.stringify(i.evidence)],
     );
   },
+
+  async pruneFieldStats(projectId, olderThanDays) {
+    await pool.query(
+      `DELETE FROM field_stats WHERE project_id=$1 AND window_start < (now() - ($2 || ' days')::interval)`,
+      [projectId, String(olderThanDays)],
+    );
+  },
 };

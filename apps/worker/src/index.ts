@@ -44,3 +44,14 @@ setInterval(() => {
 }, FIELD_EVAL_INTERVAL_MS);
 
 console.log(`field-eval scheduled every ${FIELD_EVAL_INTERVAL_MS}ms`);
+
+const FIELD_STATS_GC_INTERVAL_MS = Number(process.env.FIELD_STATS_GC_INTERVAL_MS ?? 86_400_000);
+const FIELD_STATS_RETENTION_DAYS = Number(process.env.FIELD_STATS_RETENTION_DAYS ?? 30);
+
+setInterval(() => {
+  pgStore
+    .pruneFieldStats(SWEEP_PROJECT_ID, FIELD_STATS_RETENTION_DAYS)
+    .catch((err) => console.error('field-stats gc error:', err.message));
+}, FIELD_STATS_GC_INTERVAL_MS);
+
+console.log(`field-stats gc scheduled every ${FIELD_STATS_GC_INTERVAL_MS}ms (retention ${FIELD_STATS_RETENTION_DAYS}d)`);

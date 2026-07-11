@@ -16,6 +16,11 @@ events:
       web_originated: true
       compare:
         - { field: email, mode: normalized }
+  add_to_cart:
+    window_minutes: 15
+    monitor_fields:
+      - { field: item_id, max_missing_rate: 0.02 }
+      - { field: price, max_missing_rate: 0.05 }
 
 # Webhook ingestion (community): map a raw e-commerce webhook to a canonical event.
 # The secret lives in the env var named by secret_env (see .env.prod.example).

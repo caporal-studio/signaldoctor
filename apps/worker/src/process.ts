@@ -40,6 +40,7 @@ export type Store = {
     windowStart: string;
     missing: boolean;
   }): Promise<void>;
+  pruneFieldStats(projectId: string, olderThanDays: number): Promise<void>;
 };
 
 export async function processEvent(

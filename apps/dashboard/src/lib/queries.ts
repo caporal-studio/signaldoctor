@@ -95,3 +95,18 @@ export async function listDiscoveredEvents(): Promise<DiscoveredEventRow[]> {
   );
   return rows as DiscoveredEventRow[];
 }
+
+export type FieldStatRow = { event_name: string; field: string; window_start: string; total: string; missing: string };
+
+export function missingRate(row: { total: string; missing: string }): number {
+  const t = Number(row.total);
+  return t === 0 ? 0 : Number(row.missing) / t;
+}
+
+export async function listFieldStats(): Promise<FieldStatRow[]> {
+  const { rows } = await getPool().query(
+    `SELECT event_name, field, window_start, total, missing
+     FROM field_stats ORDER BY window_start DESC LIMIT 500`,
+  );
+  return rows as FieldStatRow[];
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatIncidentTitle, formatReconStatus, type IncidentRow } from './queries.js';
+import { formatIncidentTitle, formatReconStatus, missingRate, type IncidentRow } from './queries.js';
 
 describe('formatIncidentTitle', () => {
   it('prefixes critical incidents with a marker', () => {
@@ -43,5 +43,12 @@ describe('formatReconStatus', () => {
 
   it('labels field_mismatch', () => {
     expect(formatReconStatus('field_mismatch')).toBe('Divergência de campos');
+  });
+});
+
+describe('missingRate', () => {
+  it('computes missing/total, 0 when total 0', () => {
+    expect(missingRate({ total: '100', missing: '41' })).toBeCloseTo(0.41, 5);
+    expect(missingRate({ total: '0', missing: '0' })).toBe(0);
   });
 });
