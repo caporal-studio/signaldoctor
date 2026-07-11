@@ -143,15 +143,18 @@ export const pgStore: Store & SweepStore & FieldEvalStore = {
   },
 
   async listClosedUnalertedWindows(projectId, nowIso) {
-    // A window is "closed" conservatively once window_start < now - 1 minute (eval runs each
-    // minute; a bucket is only picked up ~1 min after its last possible event). Never evaluates
-    // an open window prematurely.
+    // Returns ALL unalerted windows. The caller (runFieldEvaluation) knows each event's
+    // window_minutes and decides whether a window is actually closed (window_start +
+    // window_minutes <= now) — the SQL can't, because field_stats doesn't store the window size.
+    // Unalerted rows are naturally bounded: once a window closes and is evaluated, it's marked
+    // alerted and drops out of this set. nowIso is accepted for signature stability.
+    void nowIso;
     const { rows } = await pool.query(
       `SELECT event_name, field, window_start, total, missing
        FROM field_stats
-       WHERE project_id = $1 AND alerted = false AND window_start < ($2::timestamptz - interval '1 minute')
+       WHERE project_id = $1 AND alerted = false
        ORDER BY window_start`,
-      [projectId, nowIso],
+      [projectId],
     );
     return rows.map((r) => ({
       eventName: r.event_name,

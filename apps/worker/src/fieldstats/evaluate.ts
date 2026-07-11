@@ -47,10 +47,17 @@ export async function runFieldEvaluation(
     const spec = plan.events[row.eventName];
     const mon = spec?.monitor_fields?.find((m) => m.field === row.field);
     if (!spec || !mon) {
+      // No longer monitored → mark alerted so it's not re-scanned.
       await store.markWindowAlerted(projectId, row.eventName, row.field, row.windowStart);
       continue;
     }
     const size = spec.window_minutes * 60_000;
+    // A window is closed only once window_start + window_minutes <= now. Until then it is still
+    // accumulating events — do NOT evaluate (would under-count) and do NOT mark alerted (so it is
+    // re-considered on a later cycle once it truly closes). The store may return open windows
+    // because it does not know each event's window_minutes.
+    const windowEndMs = new Date(row.windowStart).getTime() + size;
+    if (windowEndMs > new Date(nowIso).getTime()) continue;
     const prevStart = new Date(new Date(row.windowStart).getTime() - size).toISOString();
     const previousRate = await store.getPreviousWindowRate(
       projectId,
