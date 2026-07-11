@@ -147,3 +147,22 @@ describe('monitor_fields', () => {
     }
   });
 });
+
+describe('monitor_volume', () => {
+  it('parses monitor_volume with defaults', () => {
+    const r = parseTrackingPlan('events:\n  add_to_cart:\n    monitor_volume: {}');
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.plan.events.add_to_cart.monitor_volume?.min_samples).toBe(2);
+      expect(r.plan.events.add_to_cart.monitor_volume?.drop_threshold).toBe(0.4);
+    }
+  });
+  it('parses explicit values and leaves monitor_volume undefined when absent', () => {
+    const r = parseTrackingPlan('events:\n  a:\n    monitor_volume: { min_samples: 5, drop_threshold: 0.6 }\n  b: {}');
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.plan.events.a.monitor_volume).toEqual({ min_samples: 5, drop_threshold: 0.6 });
+      expect(r.plan.events.b.monitor_volume).toBeUndefined();
+    }
+  });
+});
