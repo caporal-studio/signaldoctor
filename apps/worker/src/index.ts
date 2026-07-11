@@ -2,6 +2,7 @@ import { Worker } from 'bullmq';
 import { processEvent, type EventJob } from './process.js';
 import { pgStore } from './db.js';
 import { runSweep } from './reconcile/sweep.js';
+import { runFieldEvaluation } from './fieldstats/evaluate.js';
 import { loadPlan } from './plan.js';
 
 const QUEUE_NAME = 'events';
@@ -33,3 +34,13 @@ setInterval(() => {
 }, SWEEP_INTERVAL_MS);
 
 console.log(`sweep scheduled every ${SWEEP_INTERVAL_MS}ms for ${SWEEP_PROJECT_ID}`);
+
+const FIELD_EVAL_INTERVAL_MS = Number(process.env.FIELD_EVAL_INTERVAL_MS ?? 60_000);
+
+setInterval(() => {
+  runFieldEvaluation(SWEEP_PROJECT_ID, pgStore, plan, new Date().toISOString())
+    .then((r) => { if (r.flagged > 0) console.log(`field-eval flagged ${r.flagged} break(s)`); })
+    .catch((err) => console.error('field-eval error:', err.message));
+}, FIELD_EVAL_INTERVAL_MS);
+
+console.log(`field-eval scheduled every ${FIELD_EVAL_INTERVAL_MS}ms`);

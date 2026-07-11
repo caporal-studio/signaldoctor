@@ -1,10 +1,11 @@
 import pg from 'pg';
 import type { Store, EventJob, IncidentRow } from './process.js';
 import type { SweepStore } from './reconcile/sweep.js';
+import type { FieldEvalStore } from './fieldstats/evaluate.js';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
-export const pgStore: Store & SweepStore = {
+export const pgStore: Store & SweepStore & FieldEvalStore = {
   async insertEvent(job: EventJob): Promise<string> {
     const { rows } = await pool.query(
       `INSERT INTO events (project_id, event_name, event_type, occurred_at, received_at, order_id, payload)
@@ -128,6 +129,54 @@ export const pgStore: Store & SweepStore = {
          count = discovered_events.count + 1,
          last_seen_at = now()`,
       [projectId, eventName, JSON.stringify(fields)],
+    );
+  },
+
+  async recordFieldStats(input) {
+    await pool.query(
+      `INSERT INTO field_stats (project_id, event_name, field, window_start, total, missing)
+       VALUES ($1,$2,$3,$4,1,$5)
+       ON CONFLICT (project_id, event_name, field, window_start)
+       DO UPDATE SET total = field_stats.total + 1, missing = field_stats.missing + EXCLUDED.missing`,
+      [input.projectId, input.eventName, input.field, input.windowStart, input.missing ? 1 : 0],
+    );
+  },
+
+  async listClosedUnalertedWindows(projectId, nowIso) {
+    // A window is "closed" conservatively once window_start < now - 1 minute (eval runs each
+    // minute; a bucket is only picked up ~1 min after its last possible event). Never evaluates
+    // an open window prematurely.
+    const { rows } = await pool.query(
+      `SELECT event_name, field, window_start, total, missing
+       FROM field_stats
+       WHERE project_id = $1 AND alerted = false AND window_start < ($2::timestamptz - interval '1 minute')
+       ORDER BY window_start`,
+      [projectId, nowIso],
+    );
+    return rows.map((r) => ({
+      eventName: r.event_name,
+      field: r.field,
+      windowStart: new Date(r.window_start).toISOString(),
+      total: Number(r.total),
+      missing: Number(r.missing),
+    }));
+  },
+
+  async getPreviousWindowRate(projectId, eventName, field, prevWindowStart) {
+    const { rows } = await pool.query(
+      `SELECT total, missing FROM field_stats
+       WHERE project_id=$1 AND event_name=$2 AND field=$3 AND window_start=$4`,
+      [projectId, eventName, field, prevWindowStart],
+    );
+    if (rows.length === 0 || Number(rows[0].total) === 0) return 0;
+    return Number(rows[0].missing) / Number(rows[0].total);
+  },
+
+  async markWindowAlerted(projectId, eventName, field, windowStart) {
+    await pool.query(
+      `UPDATE field_stats SET alerted = true
+       WHERE project_id=$1 AND event_name=$2 AND field=$3 AND window_start=$4`,
+      [projectId, eventName, field, windowStart],
     );
   },
 };
