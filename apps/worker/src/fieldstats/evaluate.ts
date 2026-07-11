@@ -26,9 +26,8 @@ export type FieldEvalStore = {
     field: string,
     windowStart: string,
   ): Promise<void>;
-  insertIncident(i: {
+  insertFieldIncident(i: {
     projectId: string;
-    eventId: string | null;
     checkName: string;
     severity: string;
     title: string;
@@ -68,9 +67,8 @@ export async function runFieldEvaluation(
       cfg: { maxMissingRate: mon.max_missing_rate, minVolume: MIN_VOLUME, jumpFactor: JUMP_FACTOR },
     });
     if (result) {
-      await store.insertIncident({
+      await store.insertFieldIncident({
         projectId,
-        eventId: null,
         checkName: result.checkName,
         severity: result.severity,
         title: result.title,

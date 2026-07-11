@@ -21,7 +21,7 @@ function makeStore(
     markWindowAlerted: async (_p: string, _e: string, _f: string, ws: string) => {
       alerted.push(ws);
     },
-    insertIncident: async (i: { checkName: string }) => {
+    insertFieldIncident: async (i: { checkName: string }) => {
       incidents.push(i);
     },
   };

@@ -179,4 +179,13 @@ export const pgStore: Store & SweepStore & FieldEvalStore = {
       [projectId, eventName, field, windowStart],
     );
   },
+
+  async insertFieldIncident(i) {
+    // field_break incidents are not tied to a single event → event_id NULL (mirrors insertReconIncident).
+    await pool.query(
+      `INSERT INTO incidents (project_id, event_id, check_name, severity, title, evidence)
+       VALUES ($1, NULL, $2, $3, $4, $5)`,
+      [i.projectId, i.checkName, i.severity, i.title, JSON.stringify(i.evidence)],
+    );
+  },
 };
