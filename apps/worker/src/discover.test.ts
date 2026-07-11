@@ -3,7 +3,7 @@ import { deriveDiscovery } from './discover.js';
 import type { CanonicalEvent } from '@signaldoctor/schema';
 import type { TrackingPlan } from '@signaldoctor/tracking-plan';
 
-const plan: TrackingPlan = { events: { purchase_completed: { required: ['order_id'] } }, webhooks: {} };
+const plan: TrackingPlan = { events: { purchase_completed: { required: ['order_id'], window_minutes: 15 } }, webhooks: {} };
 
 const declared: CanonicalEvent = { event_name: 'purchase_completed', event_type: 'conversion', timestamp: '2026-07-08T10:00:00Z', order_id: 'o1', source: 'browser' };
 const undeclared: CanonicalEvent = { event_name: 'newsletter_signup', event_type: 'lead', timestamp: '2026-07-08T10:00:00Z', source: 'browser', email: 'a@x.com' } as CanonicalEvent;

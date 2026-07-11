@@ -9,12 +9,13 @@ const plan: TrackingPlan = {
   events: {
     purchase_completed: {
       required: ['order_id', 'value', 'currency'],
+      window_minutes: 15,
       reconcile: { match_key: 'order_id', web_originated: true, compare: [
         { field: 'value', mode: 'numeric', tolerance: 0.01 },
         { field: 'currency', mode: 'normalized' },
       ] },
     },
-    page_view: {},
+    page_view: { window_minutes: 15 },
   },
   webhooks: {},
 };
