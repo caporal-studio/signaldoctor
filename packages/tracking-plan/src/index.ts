@@ -13,9 +13,16 @@ const reconcileSchema = z.object({
   compare: z.array(compareFieldSchema).default([]),
 });
 
+const monitorFieldSchema = z.object({
+  field: z.string().min(1),
+  max_missing_rate: z.number().min(0).max(1).default(0.1),
+});
+
 const eventSpecSchema = z.object({
   required: z.array(z.string()).optional(),
   reconcile: reconcileSchema.optional(),
+  monitor_fields: z.array(monitorFieldSchema).optional(),
+  window_minutes: z.number().int().positive().default(15),
 });
 
 const webhookSpecSchema = z.object({
@@ -32,7 +39,8 @@ const trackingPlanSchema = z.object({
 export type CompareMode = 'exact' | 'numeric' | 'normalized';
 export type CompareField = { field: string; mode: CompareMode; tolerance?: number };
 export type ReconcileSpec = { match_key: string; web_originated: boolean; compare: CompareField[] };
-export type EventSpec = { required?: string[]; reconcile?: ReconcileSpec };
+export type MonitorField = { field: string; max_missing_rate: number };
+export type EventSpec = { required?: string[]; reconcile?: ReconcileSpec; monitor_fields?: MonitorField[]; window_minutes: number };
 export type WebhookSpec = { secret_env: string; event_name: string; map: Record<string, string> };
 export type TrackingPlan = { events: Record<string, EventSpec>; webhooks: Record<string, WebhookSpec> };
 

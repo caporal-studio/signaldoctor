@@ -121,3 +121,29 @@ describe('web_originated flag', () => {
     if (r.ok) expect(r.plan.events.subscription_renewed.reconcile?.web_originated).toBe(false);
   });
 });
+
+describe('monitor_fields', () => {
+  it('parses monitor_fields with per-field max_missing_rate + window_minutes', () => {
+    const y = `events:
+  add_to_cart:
+    window_minutes: 10
+    monitor_fields:
+      - { field: price, max_missing_rate: 0.05 }
+      - { field: item_id }`;
+    const r = parseTrackingPlan(y);
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.plan.events.add_to_cart.window_minutes).toBe(10);
+      expect(r.plan.events.add_to_cart.monitor_fields?.[0]).toEqual({ field: 'price', max_missing_rate: 0.05 });
+      expect(r.plan.events.add_to_cart.monitor_fields?.[1].max_missing_rate).toBe(0.10); // default
+    }
+  });
+  it('defaults window_minutes to 15 and monitor_fields absent → undefined', () => {
+    const r = parseTrackingPlan('events:\n  page_view: {}');
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.plan.events.page_view.window_minutes).toBe(15);
+      expect(r.plan.events.page_view.monitor_fields).toBeUndefined();
+    }
+  });
+});
