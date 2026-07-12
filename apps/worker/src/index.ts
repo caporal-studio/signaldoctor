@@ -3,6 +3,7 @@ import { processEvent, type EventJob } from './process.js';
 import { pgStore } from './db.js';
 import { runSweep } from './reconcile/sweep.js';
 import { runFieldEvaluation } from './fieldstats/evaluate.js';
+import { runVolumeEvaluation } from './volume/evaluate.js';
 import { loadPlan } from './plan.js';
 
 const QUEUE_NAME = 'events';
@@ -44,6 +45,16 @@ setInterval(() => {
 }, FIELD_EVAL_INTERVAL_MS);
 
 console.log(`field-eval scheduled every ${FIELD_EVAL_INTERVAL_MS}ms`);
+
+const VOLUME_EVAL_INTERVAL_MS = Number(process.env.VOLUME_EVAL_INTERVAL_MS ?? 60_000);
+
+setInterval(() => {
+  runVolumeEvaluation(SWEEP_PROJECT_ID, pgStore, plan, new Date().toISOString())
+    .then((r) => { if (r.flagged > 0) console.log(`volume-eval flagged ${r.flagged} drop(s)`); })
+    .catch((err) => console.error('volume-eval error:', err.message));
+}, VOLUME_EVAL_INTERVAL_MS);
+
+console.log(`volume-eval scheduled every ${VOLUME_EVAL_INTERVAL_MS}ms`);
 
 const FIELD_STATS_GC_INTERVAL_MS = Number(process.env.FIELD_STATS_GC_INTERVAL_MS ?? 86_400_000);
 const FIELD_STATS_RETENTION_DAYS = Number(process.env.FIELD_STATS_RETENTION_DAYS ?? 30);

@@ -6,6 +6,7 @@ import { reconcileArrival } from './reconcile/reconcile.js';
 import type { ReconRecord, BaseReconSettings, PersistedStatus } from './reconcile/types.js';
 import { deriveDiscovery } from './discover.js';
 import { windowStart, isFieldMissing } from './fieldstats/bucket.js';
+import { hourStart } from './volume/slice.js';
 
 export type EventJob = { projectId: string; event: CanonicalEvent; receivedAt: string };
 
@@ -41,6 +42,7 @@ export type Store = {
     missing: boolean;
   }): Promise<void>;
   pruneFieldStats(projectId: string, olderThanDays: number): Promise<void>;
+  recordHourlyEvent(input: { projectId: string; eventName: string; hourStart: string }): Promise<void>;
 };
 
 export async function processEvent(
@@ -67,6 +69,15 @@ export async function processEvent(
         missing: isFieldMissing(record, m.field),
       });
     }
+  }
+
+  // Volume baseline: count this event into its current 1h bucket (opt-in per event).
+  if (monSpec?.monitor_volume) {
+    await store.recordHourlyEvent({
+      projectId: job.projectId,
+      eventName: job.event.event_name,
+      hourStart: hourStart(job.receivedAt),
+    });
   }
 
   const results = [];

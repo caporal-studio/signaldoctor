@@ -2,10 +2,11 @@ import pg from 'pg';
 import type { Store, EventJob, IncidentRow } from './process.js';
 import type { SweepStore } from './reconcile/sweep.js';
 import type { FieldEvalStore } from './fieldstats/evaluate.js';
+import type { VolumeEvalStore } from './volume/evaluate.js';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
-export const pgStore: Store & SweepStore & FieldEvalStore = {
+export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   async insertEvent(job: EventJob): Promise<string> {
     const { rows } = await pool.query(
       `INSERT INTO events (project_id, event_name, event_type, occurred_at, received_at, order_id, payload)
@@ -196,6 +197,61 @@ export const pgStore: Store & SweepStore & FieldEvalStore = {
     await pool.query(
       `DELETE FROM field_stats WHERE project_id=$1 AND window_start < (now() - ($2 || ' days')::interval)`,
       [projectId, String(olderThanDays)],
+    );
+  },
+
+  async recordHourlyEvent(input) {
+    await pool.query(
+      `INSERT INTO hourly_event_counts (project_id, event_name, hour_start, count)
+       VALUES ($1,$2,$3,1)
+       ON CONFLICT (project_id, event_name, hour_start)
+       DO UPDATE SET count = hourly_event_counts.count + 1`,
+      [input.projectId, input.eventName, input.hourStart],
+    );
+  },
+
+  async listUnevaluatedHours(projectId) {
+    const { rows } = await pool.query(
+      `SELECT event_name, hour_start, count FROM hourly_event_counts
+       WHERE project_id=$1 AND evaluated=false ORDER BY hour_start`,
+      [projectId],
+    );
+    return rows.map((r) => ({ eventName: r.event_name, hourStart: new Date(r.hour_start).toISOString(), count: Number(r.count) }));
+  },
+
+  async getBaseline(projectId, eventName, dow, hour) {
+    const { rows } = await pool.query(
+      `SELECT avg_count, sample_count FROM volume_baseline
+       WHERE project_id=$1 AND event_name=$2 AND dow=$3 AND hour=$4`,
+      [projectId, eventName, dow, hour],
+    );
+    if (rows.length === 0) return { avgCount: 0, sampleCount: 0 };
+    return { avgCount: Number(rows[0].avg_count), sampleCount: Number(rows[0].sample_count) };
+  },
+
+  async upsertBaseline(projectId, eventName, dow, hour, avgCount, sampleCount) {
+    await pool.query(
+      `INSERT INTO volume_baseline (project_id, event_name, dow, hour, avg_count, sample_count)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (project_id, event_name, dow, hour)
+       DO UPDATE SET avg_count = EXCLUDED.avg_count, sample_count = EXCLUDED.sample_count`,
+      [projectId, eventName, dow, hour, avgCount, sampleCount],
+    );
+  },
+
+  async markHourEvaluated(projectId, eventName, hourStart) {
+    await pool.query(
+      `UPDATE hourly_event_counts SET evaluated=true WHERE project_id=$1 AND event_name=$2 AND hour_start=$3`,
+      [projectId, eventName, hourStart],
+    );
+  },
+
+  async insertVolumeIncident(i) {
+    // volume_drop incidents are not tied to a single event → event_id NULL (mirrors insertFieldIncident).
+    await pool.query(
+      `INSERT INTO incidents (project_id, event_id, check_name, severity, title, evidence)
+       VALUES ($1, NULL, $2, $3, $4, $5)`,
+      [i.projectId, i.checkName, i.severity, i.title, JSON.stringify(i.evidence)],
     );
   },
 };
