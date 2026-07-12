@@ -134,3 +134,43 @@ export async function listVolumeBaseline(): Promise<VolumeBaselineRow[]> {
 export function volumeDropRatio(count: number, avg: number): number {
   return avg === 0 ? 0 : count / avg;
 }
+
+// The dashboard has no tracking plan, so it evaluates against the schema defaults
+// (mirrors monitorVolumeSchema in @signaldoctor/tracking-plan). Keep in sync if those change.
+const VOLUME_MIN_SAMPLES = 2;
+const VOLUME_DROP_THRESHOLD = 0.4;
+
+export type AnnotatedHourlyCount = {
+  event_name: string;
+  hour_start: string;
+  count: number;
+  expected: number | null; // learned avg for this slice, null if no active baseline yet
+  ratio: number | null; // count / expected, null when not comparable
+  status: 'drop' | 'ok' | 'learning'; // learning = slice below min_samples (not yet trustworthy)
+};
+
+// Joins each hourly count to the learned baseline of its (UTC dow × hour) slice and flags drops.
+// A row is a `drop` when the slice is active (sample_count >= min_samples) AND its volume fell below
+// drop_threshold × the expected average — the same rule runVolumeEvaluation fires an incident on.
+export function annotateHourlyCounts(
+  counts: HourlyCountRow[],
+  baseline: VolumeBaselineRow[],
+): AnnotatedHourlyCount[] {
+  const bySlice = new Map<string, VolumeBaselineRow>();
+  for (const b of baseline) bySlice.set(`${b.event_name}|${b.dow}|${b.hour}`, b);
+
+  return counts.map((c) => {
+    const count = Number(c.count);
+    const d = new Date(c.hour_start);
+    const slice = bySlice.get(`${c.event_name}|${d.getUTCDay()}|${d.getUTCHours()}`);
+    if (!slice) return { event_name: c.event_name, hour_start: c.hour_start, count, expected: null, ratio: null, status: 'ok' };
+
+    const expected = Number(slice.avg_count);
+    const active = Number(slice.sample_count) >= VOLUME_MIN_SAMPLES;
+    if (!active || expected <= 0) {
+      return { event_name: c.event_name, hour_start: c.hour_start, count, expected, ratio: null, status: 'learning' };
+    }
+    const ratio = volumeDropRatio(count, expected);
+    return { event_name: c.event_name, hour_start: c.hour_start, count, expected, ratio, status: ratio < VOLUME_DROP_THRESHOLD ? 'drop' : 'ok' };
+  });
+}
