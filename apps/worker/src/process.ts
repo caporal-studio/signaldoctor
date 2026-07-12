@@ -43,6 +43,7 @@ export type Store = {
   }): Promise<void>;
   pruneFieldStats(projectId: string, olderThanDays: number): Promise<void>;
   recordHourlyEvent(input: { projectId: string; eventName: string; hourStart: string }): Promise<void>;
+  pruneVolumeData(projectId: string, olderThanDays: number): Promise<void>;
 };
 
 export async function processEvent(

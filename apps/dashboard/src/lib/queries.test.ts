@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatIncidentTitle, formatReconStatus, missingRate, type IncidentRow } from './queries.js';
+import { formatIncidentTitle, formatReconStatus, missingRate, volumeDropRatio, type IncidentRow } from './queries.js';
 
 describe('formatIncidentTitle', () => {
   it('prefixes critical incidents with a marker', () => {
@@ -50,5 +50,12 @@ describe('missingRate', () => {
   it('computes missing/total, 0 when total 0', () => {
     expect(missingRate({ total: '100', missing: '41' })).toBeCloseTo(0.41, 5);
     expect(missingRate({ total: '0', missing: '0' })).toBe(0);
+  });
+});
+
+describe('volumeDropRatio', () => {
+  it('computes count/avg, 0 when avg 0', () => {
+    expect(volumeDropRatio(200, 5000)).toBeCloseTo(0.04, 5);
+    expect(volumeDropRatio(5, 0)).toBe(0);
   });
 });

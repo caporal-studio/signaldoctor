@@ -110,3 +110,27 @@ export async function listFieldStats(): Promise<FieldStatRow[]> {
   );
   return rows as FieldStatRow[];
 }
+
+export type HourlyCountRow = { event_name: string; hour_start: string; count: string };
+
+export async function listHourlyCounts(): Promise<HourlyCountRow[]> {
+  const { rows } = await getPool().query(
+    `SELECT event_name, hour_start, count
+     FROM hourly_event_counts ORDER BY hour_start DESC LIMIT 500`,
+  );
+  return rows as HourlyCountRow[];
+}
+
+export type VolumeBaselineRow = { event_name: string; dow: string; hour: string; avg_count: string; sample_count: string };
+
+export async function listVolumeBaseline(): Promise<VolumeBaselineRow[]> {
+  const { rows } = await getPool().query(
+    `SELECT event_name, dow, hour, avg_count, sample_count
+     FROM volume_baseline ORDER BY event_name, dow, hour`,
+  );
+  return rows as VolumeBaselineRow[];
+}
+
+export function volumeDropRatio(count: number, avg: number): number {
+  return avg === 0 ? 0 : count / avg;
+}

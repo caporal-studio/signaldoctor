@@ -66,3 +66,12 @@ setInterval(() => {
 }, FIELD_STATS_GC_INTERVAL_MS);
 
 console.log(`field-stats gc scheduled every ${FIELD_STATS_GC_INTERVAL_MS}ms (retention ${FIELD_STATS_RETENTION_DAYS}d)`);
+
+const VOLUME_RETENTION_DAYS = Number(process.env.VOLUME_RETENTION_DAYS ?? 30);
+
+setInterval(() => {
+  pgStore.pruneVolumeData(SWEEP_PROJECT_ID, VOLUME_RETENTION_DAYS)
+    .catch((err) => console.error('volume gc error:', err.message));
+}, FIELD_STATS_GC_INTERVAL_MS);
+
+console.log(`volume gc scheduled every ${FIELD_STATS_GC_INTERVAL_MS}ms (retention ${VOLUME_RETENTION_DAYS}d)`);

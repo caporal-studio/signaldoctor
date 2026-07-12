@@ -43,6 +43,7 @@ function fakeStore(prior: { order_id: string; received_at: string } | null): {
     recordFieldStats: async () => {},
     pruneFieldStats: async () => {},
     recordHourlyEvent: async () => {},
+    pruneVolumeData: async () => {},
   };
   return { store, incidents };
 }

@@ -254,4 +254,12 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
       [i.projectId, i.checkName, i.severity, i.title, JSON.stringify(i.evidence)],
     );
   },
+
+  async pruneVolumeData(projectId, olderThanDays) {
+    // Only hourly_event_counts is pruned — volume_baseline is the small learned memory (~168 rows/event), kept forever.
+    await pool.query(
+      `DELETE FROM hourly_event_counts WHERE project_id=$1 AND hour_start < (now() - ($2 || ' days')::interval)`,
+      [projectId, String(olderThanDays)],
+    );
+  },
 };
