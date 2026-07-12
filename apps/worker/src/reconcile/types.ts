@@ -12,6 +12,7 @@ export type BaseReconSettings = {
 
 export type ReconSettings = BaseReconSettings & {
   compare: CompareField[];
+  webOriginated: boolean;
 };
 
 // A reconciliation record as seen by the pure logic (both sides may be null).

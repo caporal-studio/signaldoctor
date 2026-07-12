@@ -27,6 +27,7 @@ export function classifyReconciliation(
   }
 
   if (rec.hasBackend && !rec.hasBrowser) {
+    if (!settings.webOriginated) return null;
     if (!windowElapsed(rec.firstSeenAt, nowIso, settings.reconciliationWindowMinutes)) return null;
     return { status: 'orphan_backend', checkName: 'reconcile_orphan_backend', severity: 'critical',
       title: `Registro sem evento de browser: ${rec.matchKey}`,

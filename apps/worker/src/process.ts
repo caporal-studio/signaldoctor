@@ -5,6 +5,8 @@ import { checkDuplicateEvent } from './checks/duplicate-event.js';
 import { reconcileArrival } from './reconcile/reconcile.js';
 import type { ReconRecord, BaseReconSettings, PersistedStatus } from './reconcile/types.js';
 import { deriveDiscovery } from './discover.js';
+import { windowStart, isFieldMissing } from './fieldstats/bucket.js';
+import { hourStart } from './volume/slice.js';
 
 export type EventJob = { projectId: string; event: CanonicalEvent; receivedAt: string };
 
@@ -32,6 +34,16 @@ export type Store = {
   }): Promise<ReconRecord>;
   setReconciliationStatus(projectId: string, matchKey: string, status: PersistedStatus): Promise<void>;
   recordDiscovery(projectId: string, eventName: string, fields: string[]): Promise<void>;
+  recordFieldStats(input: {
+    projectId: string;
+    eventName: string;
+    field: string;
+    windowStart: string;
+    missing: boolean;
+  }): Promise<void>;
+  pruneFieldStats(projectId: string, olderThanDays: number): Promise<void>;
+  recordHourlyEvent(input: { projectId: string; eventName: string; hourStart: string }): Promise<void>;
+  pruneVolumeData(projectId: string, olderThanDays: number): Promise<void>;
 };
 
 export async function processEvent(
@@ -43,6 +55,31 @@ export async function processEvent(
 
   const d = deriveDiscovery(job.event, plan);
   if (d) await store.recordDiscovery(job.projectId, d.eventName, d.fields);
+
+  // Field-break stats: count total + missing per monitored field, per time window.
+  const monSpec = plan.events[job.event.event_name];
+  if (monSpec?.monitor_fields?.length) {
+    const record = job.event as unknown as Record<string, unknown>;
+    const ws = windowStart(job.receivedAt, monSpec.window_minutes);
+    for (const m of monSpec.monitor_fields) {
+      await store.recordFieldStats({
+        projectId: job.projectId,
+        eventName: job.event.event_name,
+        field: m.field,
+        windowStart: ws,
+        missing: isFieldMissing(record, m.field),
+      });
+    }
+  }
+
+  // Volume baseline: count this event into its current 1h bucket (opt-in per event).
+  if (monSpec?.monitor_volume) {
+    await store.recordHourlyEvent({
+      projectId: job.projectId,
+      eventName: job.event.event_name,
+      hourStart: hourStart(job.receivedAt),
+    });
+  }
 
   const results = [];
 

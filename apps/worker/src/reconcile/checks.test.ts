@@ -5,6 +5,7 @@ import type { ReconRecord, ReconSettings } from './types.js';
 const settings: ReconSettings = {
   backendIsSourceOfTruth: false,
   reconciliationWindowMinutes: 60,
+  webOriginated: true,
   compare: [{ field: 'value', mode: 'numeric', tolerance: 0.01 }, { field: 'currency', mode: 'normalized' }],
 };
 const base: ReconRecord = {
@@ -13,6 +14,8 @@ const base: ReconRecord = {
 };
 const withinWindow = '2026-07-08T10:30:00.000Z';
 const afterWindow = '2026-07-08T11:30:00.000Z';
+const settingsWeb = { ...settings, webOriginated: true };
+const settingsNonWeb = { ...settings, webOriginated: false };
 
 describe('classifyReconciliation', () => {
   it('matched when all compared fields agree', () => {
@@ -32,13 +35,27 @@ describe('classifyReconciliation', () => {
   });
   it('backend-only within window → null', () => {
     const rec = { ...base, hasBackend: true, backendFields: { value: 100 } };
-    expect(classifyReconciliation(rec, settings, withinWindow)).toBeNull();
+    expect(classifyReconciliation(rec, settingsWeb, withinWindow)).toBeNull();
   });
   it('backend-only after window → orphan_backend critical', () => {
     const rec = { ...base, hasBackend: true, backendFields: { value: 100 } };
-    const r = classifyReconciliation(rec, settings, afterWindow);
+    const r = classifyReconciliation(rec, settingsWeb, afterWindow);
     expect(r?.status).toBe('orphan_backend');
     expect(r?.checkName).toBe('reconcile_orphan_backend');
+  });
+  it('backend-only with web_originated=false returns null (no false orphan)', () => {
+    const rec = { ...base, hasBackend: true, backendFields: { value: 100 } };
+    expect(classifyReconciliation(rec, settingsNonWeb, afterWindow)).toBeNull();
+  });
+  it('backend-only with web_originated=true after window → orphan_backend', () => {
+    const rec = { ...base, hasBackend: true, backendFields: { value: 100 } };
+    const r = classifyReconciliation(rec, settingsWeb, afterWindow);
+    expect(r?.status).toBe('orphan_backend');
+    expect(r?.checkName).toBe('reconcile_orphan_backend');
+  });
+  it('backend-only with web_originated=true within window → null (unchanged)', () => {
+    const rec = { ...base, hasBackend: true, backendFields: { value: 100 } };
+    expect(classifyReconciliation(rec, settingsWeb, withinWindow)).toBeNull();
   });
   it('browser-only lock off → null', () => {
     const rec = { ...base, hasBrowser: true, browserFields: { value: 100 } };

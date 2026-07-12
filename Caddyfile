@@ -1,0 +1,16 @@
+{$SIGNALDOCTOR_DOMAIN} {
+	# Dashboard
+	handle /* {
+		reverse_proxy dashboard:3000
+	}
+	# Collector API (events + webhooks + health)
+	handle /events* {
+		reverse_proxy collector:8080
+	}
+	handle /ingest/* {
+		reverse_proxy collector:8080
+	}
+	handle /health {
+		reverse_proxy collector:8080
+	}
+}

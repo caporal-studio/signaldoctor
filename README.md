@@ -33,6 +33,15 @@ curl -X POST localhost:8080/events \
 
 Send it twice quickly and a **duplicate_event** incident appears in the Incident Inbox.
 
+## Guides
+
+- [`docs/INSTALL.md`](./docs/INSTALL.md) — what each of the 6 services does,
+  running locally, and how to read the dashboard.
+- [`docs/DEPLOY.md`](./docs/DEPLOY.md) — zero to live on your own server with
+  HTTPS.
+- [`docs/ECOMMERCE.md`](./docs/ECOMMERCE.md) — connect any e-commerce
+  platform's order webhook (the agnostic integration guide).
+
 ## Tracking plan (0.3): make SignalDoctor agnostic to your events
 
 By default SignalDoctor ships hard-coded for `purchase_completed`. As of 0.3 you
@@ -119,6 +128,12 @@ matched by whatever `match_key` you configure:
   **`/reconciliation`** dashboard screen (matched / orphan / mismatch per record,
   plus a summary). Install stays "magic": no OAuth, no BigQuery, just two POSTs
   to the same endpoint.
+- SignalDoctor also ingests **raw e-commerce webhooks** directly — point your
+  store's order webhook at `/ingest/webhook/<source>` and declare a
+  `webhooks:` map in `signaldoctor.yaml` translating that platform's JSON
+  fields to a canonical event. No per-platform code: the same recipe works
+  for WooCommerce, Shopify, or any other platform, only the field paths
+  change. See [`docs/ECOMMERCE.md`](./docs/ECOMMERCE.md).
 
 ### Discovered Events
 

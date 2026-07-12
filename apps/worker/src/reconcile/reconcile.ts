@@ -40,7 +40,7 @@ export async function reconcileArrival(
     eventName: job.event.event_name,
   });
 
-  const settings = { ...base, compare: spec.compare };
+  const settings = { ...base, compare: spec.compare, webOriginated: spec.web_originated };
   const result = classifyReconciliation(merged, settings, nowIso);
   // A non-null result is a terminal classification (matched / orphan / mismatch) — persist it.
   // A null result means "not decided yet" (still within the window, or lock off): persist the

@@ -1,10 +1,12 @@
 import pg from 'pg';
 import type { Store, EventJob, IncidentRow } from './process.js';
 import type { SweepStore } from './reconcile/sweep.js';
+import type { FieldEvalStore } from './fieldstats/evaluate.js';
+import type { VolumeEvalStore } from './volume/evaluate.js';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
-export const pgStore: Store & SweepStore = {
+export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   async insertEvent(job: EventJob): Promise<string> {
     const { rows } = await pool.query(
       `INSERT INTO events (project_id, event_name, event_type, occurred_at, received_at, order_id, payload)
@@ -128,6 +130,136 @@ export const pgStore: Store & SweepStore = {
          count = discovered_events.count + 1,
          last_seen_at = now()`,
       [projectId, eventName, JSON.stringify(fields)],
+    );
+  },
+
+  async recordFieldStats(input) {
+    await pool.query(
+      `INSERT INTO field_stats (project_id, event_name, field, window_start, total, missing)
+       VALUES ($1,$2,$3,$4,1,$5)
+       ON CONFLICT (project_id, event_name, field, window_start)
+       DO UPDATE SET total = field_stats.total + 1, missing = field_stats.missing + EXCLUDED.missing`,
+      [input.projectId, input.eventName, input.field, input.windowStart, input.missing ? 1 : 0],
+    );
+  },
+
+  async listClosedUnalertedWindows(projectId, nowIso) {
+    // Returns ALL unalerted windows. The caller (runFieldEvaluation) knows each event's
+    // window_minutes and decides whether a window is actually closed (window_start +
+    // window_minutes <= now) — the SQL can't, because field_stats doesn't store the window size.
+    // Unalerted rows are naturally bounded: once a window closes and is evaluated, it's marked
+    // alerted and drops out of this set. nowIso is accepted for signature stability.
+    void nowIso;
+    const { rows } = await pool.query(
+      `SELECT event_name, field, window_start, total, missing
+       FROM field_stats
+       WHERE project_id = $1 AND alerted = false
+       ORDER BY window_start`,
+      [projectId],
+    );
+    return rows.map((r) => ({
+      eventName: r.event_name,
+      field: r.field,
+      windowStart: new Date(r.window_start).toISOString(),
+      total: Number(r.total),
+      missing: Number(r.missing),
+    }));
+  },
+
+  async getPreviousWindowRate(projectId, eventName, field, prevWindowStart) {
+    const { rows } = await pool.query(
+      `SELECT total, missing FROM field_stats
+       WHERE project_id=$1 AND event_name=$2 AND field=$3 AND window_start=$4`,
+      [projectId, eventName, field, prevWindowStart],
+    );
+    if (rows.length === 0 || Number(rows[0].total) === 0) return 0;
+    return Number(rows[0].missing) / Number(rows[0].total);
+  },
+
+  async markWindowAlerted(projectId, eventName, field, windowStart) {
+    await pool.query(
+      `UPDATE field_stats SET alerted = true
+       WHERE project_id=$1 AND event_name=$2 AND field=$3 AND window_start=$4`,
+      [projectId, eventName, field, windowStart],
+    );
+  },
+
+  async insertFieldIncident(i) {
+    // field_break incidents are not tied to a single event → event_id NULL (mirrors insertReconIncident).
+    await pool.query(
+      `INSERT INTO incidents (project_id, event_id, check_name, severity, title, evidence)
+       VALUES ($1, NULL, $2, $3, $4, $5)`,
+      [i.projectId, i.checkName, i.severity, i.title, JSON.stringify(i.evidence)],
+    );
+  },
+
+  async pruneFieldStats(projectId, olderThanDays) {
+    await pool.query(
+      `DELETE FROM field_stats WHERE project_id=$1 AND window_start < (now() - ($2 || ' days')::interval)`,
+      [projectId, String(olderThanDays)],
+    );
+  },
+
+  async recordHourlyEvent(input) {
+    await pool.query(
+      `INSERT INTO hourly_event_counts (project_id, event_name, hour_start, count)
+       VALUES ($1,$2,$3,1)
+       ON CONFLICT (project_id, event_name, hour_start)
+       DO UPDATE SET count = hourly_event_counts.count + 1`,
+      [input.projectId, input.eventName, input.hourStart],
+    );
+  },
+
+  async listUnevaluatedHours(projectId) {
+    const { rows } = await pool.query(
+      `SELECT event_name, hour_start, count FROM hourly_event_counts
+       WHERE project_id=$1 AND evaluated=false ORDER BY hour_start`,
+      [projectId],
+    );
+    return rows.map((r) => ({ eventName: r.event_name, hourStart: new Date(r.hour_start).toISOString(), count: Number(r.count) }));
+  },
+
+  async getBaseline(projectId, eventName, dow, hour) {
+    const { rows } = await pool.query(
+      `SELECT avg_count, sample_count FROM volume_baseline
+       WHERE project_id=$1 AND event_name=$2 AND dow=$3 AND hour=$4`,
+      [projectId, eventName, dow, hour],
+    );
+    if (rows.length === 0) return { avgCount: 0, sampleCount: 0 };
+    return { avgCount: Number(rows[0].avg_count), sampleCount: Number(rows[0].sample_count) };
+  },
+
+  async upsertBaseline(projectId, eventName, dow, hour, avgCount, sampleCount) {
+    await pool.query(
+      `INSERT INTO volume_baseline (project_id, event_name, dow, hour, avg_count, sample_count)
+       VALUES ($1,$2,$3,$4,$5,$6)
+       ON CONFLICT (project_id, event_name, dow, hour)
+       DO UPDATE SET avg_count = EXCLUDED.avg_count, sample_count = EXCLUDED.sample_count`,
+      [projectId, eventName, dow, hour, avgCount, sampleCount],
+    );
+  },
+
+  async markHourEvaluated(projectId, eventName, hourStart) {
+    await pool.query(
+      `UPDATE hourly_event_counts SET evaluated=true WHERE project_id=$1 AND event_name=$2 AND hour_start=$3`,
+      [projectId, eventName, hourStart],
+    );
+  },
+
+  async insertVolumeIncident(i) {
+    // volume_drop incidents are not tied to a single event → event_id NULL (mirrors insertFieldIncident).
+    await pool.query(
+      `INSERT INTO incidents (project_id, event_id, check_name, severity, title, evidence)
+       VALUES ($1, NULL, $2, $3, $4, $5)`,
+      [i.projectId, i.checkName, i.severity, i.title, JSON.stringify(i.evidence)],
+    );
+  },
+
+  async pruneVolumeData(projectId, olderThanDays) {
+    // Only hourly_event_counts is pruned — volume_baseline is the small learned memory (~168 rows/event), kept forever.
+    await pool.query(
+      `DELETE FROM hourly_event_counts WHERE project_id=$1 AND hour_start < (now() - ($2 || ' days')::interval)`,
+      [projectId, String(olderThanDays)],
     );
   },
 };
