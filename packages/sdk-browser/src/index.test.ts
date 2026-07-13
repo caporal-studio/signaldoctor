@@ -59,7 +59,9 @@ describe('SignalDoctor.track destination correlation', () => {
     // The interceptor records hits in a .then() off the original promise; flush microtasks.
     await Promise.resolve();
     SignalDoctor.init({ projectId: 'p', token: 't', endpoint: 'https://c/events' });
-    await SignalDoctor.track('purchase', { event_type: 'purchase' });
+    // Real convention: event_name is 'purchase', event_type is the canonical category 'conversion'.
+    // Correlation must key on the event_name (which matches the GA4 en=/Meta ev= pings), not the type.
+    await SignalDoctor.track('purchase', { event_type: 'conversion' });
     const postCall = fetchMock.mock.calls.find((c) => c[0] === 'https://c/events')!;
     const body = JSON.parse(postCall[1].body);
     expect((body.destination as string[]).sort()).toEqual(['ga4', 'meta']);
@@ -68,7 +70,7 @@ describe('SignalDoctor.track destination correlation', () => {
   it('omits destination when nothing was observed in the window', async () => {
     const fetchMock = fetch as unknown as ReturnType<typeof vi.fn>;
     SignalDoctor.init({ projectId: 'p', token: 't', endpoint: 'https://c/events' });
-    await SignalDoctor.track('purchase', { event_type: 'purchase' });
+    await SignalDoctor.track('purchase', { event_type: 'conversion' });
     const postCall = fetchMock.mock.calls.find((c) => c[0] === 'https://c/events')!;
     const body = JSON.parse(postCall[1].body);
     expect(body.destination).toBeUndefined();

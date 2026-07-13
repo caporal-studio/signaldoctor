@@ -36,6 +36,15 @@ describe('installInterceptor', () => {
     expect(recentHits()).toHaveLength(0);
   });
 
+  it('propagates a rejected original fetch to the caller (does not turn it into a resolve)', async () => {
+    const boom = new Error('network down');
+    const original = vi.fn<typeof fetch>(async () => { throw boom; });
+    vi.stubGlobal('fetch', original);
+    installInterceptor();
+    await expect(fetch('https://www.facebook.com/tr/?ev=Purchase')).rejects.toThrow('network down');
+    expect(original).toHaveBeenCalledTimes(1);
+  });
+
   it('never lets an observation error affect the original result', async () => {
     const original = vi.fn(async () => new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', original);

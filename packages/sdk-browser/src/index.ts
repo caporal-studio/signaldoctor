@@ -22,7 +22,10 @@ export const SignalDoctor = {
     if (!config) throw new Error('SignalDoctor.init must be called before track');
     const params = extractTrackingParams(location.href);
     const eventType = (props.event_type as string) ?? 'custom';
-    const destination = correlateDestinations(recentHits(), eventType, Date.now(), config.destinationWindowMs ?? DEFAULT_WINDOW_MS);
+    // Correlate by event_name (e.g. 'purchase'), NOT event_type (the canonical category, e.g.
+    // 'conversion'): the destination hits carry the event NAME in their URL (GA4 en=purchase,
+    // Meta ev=Purchase), which is what correlateDestinations' alias table is keyed on.
+    const destination = correlateDestinations(recentHits(), eventName, Date.now(), config.destinationWindowMs ?? DEFAULT_WINDOW_MS);
     const event = {
       event_name: eventName,
       event_type: eventType,
