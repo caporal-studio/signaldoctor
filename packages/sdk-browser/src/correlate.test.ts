@@ -33,6 +33,14 @@ describe('correlateDestinations', () => {
     expect(correlateDestinations(buf, 'purchase', now, w)).toEqual(['google_ads']);
     expect(correlateDestinations(buf, 'add_to_cart', now, w)).toEqual([]);
   });
+  it('includes hits exactly on the window boundary and excludes just beyond it', () => {
+    const buf: Hit[] = [
+      { id: 'ga4', eventType: 'purchase', t: now - w },      // exactly at the lower edge → included
+      { id: 'meta', eventType: 'purchase', t: now + w },     // exactly at the upper edge → included
+      { id: 'tiktok', eventType: 'CompletePayment', t: now - w - 1 }, // just beyond → excluded
+    ];
+    expect(correlateDestinations(buf, 'purchase', now, w).sort()).toEqual(['ga4', 'meta']);
+  });
   it('returns an empty array when the buffer is empty', () => {
     expect(correlateDestinations([], 'purchase', now, w)).toEqual([]);
   });
