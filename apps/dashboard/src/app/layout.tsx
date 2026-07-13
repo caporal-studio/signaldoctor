@@ -12,6 +12,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <a href="/discovered">Discovered</a>
           <a href="/field-health">Field Health</a>
           <a href="/volume">Volume</a>
+          <a href="/destinations">Destinos</a>
         </nav>
         {children}
       </body>

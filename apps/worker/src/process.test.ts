@@ -44,6 +44,8 @@ function fakeStore(prior: { order_id: string; received_at: string } | null): {
     pruneFieldStats: async () => {},
     recordHourlyEvent: async () => {},
     pruneVolumeData: async () => {},
+    recordEventDestinations: async () => {},
+    pruneEventDestinations: async () => {},
   };
   return { store, incidents };
 }
@@ -82,5 +84,19 @@ describe('processEvent', () => {
     const bad: EventJob = { ...job, event: { ...job.event, value: undefined } };
     await processEvent(bad, store, plan);
     expect(incidents.some((i) => i.checkName === 'missing_required_field')).toBe(true);
+  });
+
+  it('records sanitized destinations when the event carries them', async () => {
+    const calls: { destinations: string[] }[] = [];
+    const { store } = fakeStore(null);
+    store.recordEventDestinations = async (input) => { calls.push({ destinations: input.destinations }); };
+    const job: EventJob = {
+      projectId: 'project_local',
+      receivedAt: '2026-07-13T10:00:00.500Z',
+      event: { event_name: 'purchase', event_type: 'conversion', timestamp: '2026-07-13T10:00:00.000Z', destination: ['ga4', 'meta', 'ga4', 42] } as unknown as EventJob['event'],
+    };
+    await processEvent(job, store, { events: {}, webhooks: {} });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].destinations.sort()).toEqual(['ga4', 'meta']);
   });
 });

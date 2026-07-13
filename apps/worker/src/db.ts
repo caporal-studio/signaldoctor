@@ -262,4 +262,23 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
       [projectId, String(olderThanDays)],
     );
   },
+
+  async recordEventDestinations(input) {
+    for (const destination of input.destinations) {
+      await pool.query(
+        `INSERT INTO event_destinations (project_id, event_name, destination, hour_start, count)
+         VALUES ($1,$2,$3,$4,1)
+         ON CONFLICT (project_id, event_name, destination, hour_start)
+         DO UPDATE SET count = event_destinations.count + 1`,
+        [input.projectId, input.eventName, destination, input.hourStart],
+      );
+    }
+  },
+
+  async pruneEventDestinations(projectId, olderThanDays) {
+    await pool.query(
+      `DELETE FROM event_destinations WHERE project_id=$1 AND hour_start < (now() - ($2 || ' days')::interval)`,
+      [projectId, String(olderThanDays)],
+    );
+  },
 };

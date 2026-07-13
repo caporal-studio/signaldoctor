@@ -7,6 +7,7 @@ import type { ReconRecord, BaseReconSettings, PersistedStatus } from './reconcil
 import { deriveDiscovery } from './discover.js';
 import { windowStart, isFieldMissing } from './fieldstats/bucket.js';
 import { hourStart } from './volume/slice.js';
+import { sanitizeDestinations } from './destinations.js';
 
 export type EventJob = { projectId: string; event: CanonicalEvent; receivedAt: string };
 
@@ -44,6 +45,8 @@ export type Store = {
   pruneFieldStats(projectId: string, olderThanDays: number): Promise<void>;
   recordHourlyEvent(input: { projectId: string; eventName: string; hourStart: string }): Promise<void>;
   pruneVolumeData(projectId: string, olderThanDays: number): Promise<void>;
+  recordEventDestinations(input: { projectId: string; eventName: string; hourStart: string; destinations: string[] }): Promise<void>;
+  pruneEventDestinations(projectId: string, olderThanDays: number): Promise<void>;
 };
 
 export async function processEvent(
@@ -78,6 +81,18 @@ export async function processEvent(
       projectId: job.projectId,
       eventName: job.event.event_name,
       hourStart: hourStart(job.receivedAt),
+    });
+  }
+
+  // Destination visibility: record which analytics tools this browser event reached.
+  // SDK-driven (not a plan opt-in) → guarded by a non-empty, sanitized destination[].
+  const destinations = sanitizeDestinations((job.event as unknown as { destination?: unknown }).destination);
+  if (destinations.length > 0) {
+    await store.recordEventDestinations({
+      projectId: job.projectId,
+      eventName: job.event.event_name,
+      hourStart: hourStart(job.receivedAt),
+      destinations,
     });
   }
 

@@ -174,3 +174,23 @@ export function annotateHourlyCounts(
     return { event_name: c.event_name, hour_start: c.hour_start, count, expected, ratio, status: ratio < VOLUME_DROP_THRESHOLD ? 'drop' : 'ok' };
   });
 }
+
+export type EventDestinationRow = { event_name: string; destination: string; hour_start: string; count: string };
+
+export async function listEventDestinations(): Promise<EventDestinationRow[]> {
+  const { rows } = await getPool().query(
+    `SELECT event_name, destination, hour_start, count
+     FROM event_destinations ORDER BY hour_start DESC LIMIT 500`,
+  );
+  return rows as EventDestinationRow[];
+}
+
+// Collapse rows to the distinct set of destinations observed per event (v1: observed-only, no "expected").
+export function groupDestinationsByEvent(rows: EventDestinationRow[]): { event_name: string; destinations: string[] }[] {
+  const byEvent = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (!byEvent.has(r.event_name)) byEvent.set(r.event_name, new Set());
+    byEvent.get(r.event_name)!.add(r.destination);
+  }
+  return [...byEvent.entries()].map(([event_name, set]) => ({ event_name, destinations: [...set].sort() }));
+}
