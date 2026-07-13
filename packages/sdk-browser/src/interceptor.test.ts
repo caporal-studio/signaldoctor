@@ -66,4 +66,33 @@ describe('installInterceptor', () => {
     expect(hits[0].id).toBe('tiktok');
     expect(hits[0].ok).toBe(true);
   });
+
+  it('wraps XHR: calls original open/send with untouched args and records a hit', () => {
+    const openSpy = vi.fn();
+    const sendSpy = vi.fn();
+    class FakeXHR {
+      open(...args: unknown[]) { openSpy(...args); }
+      send(...args: unknown[]) { sendSpy(...args); }
+    }
+    vi.stubGlobal('XMLHttpRequest', FakeXHR as unknown as typeof XMLHttpRequest);
+    installInterceptor();
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'https://www.google-analytics.com/g/collect?en=purchase');
+    xhr.send('payload');
+    expect(openSpy).toHaveBeenCalledWith('POST', 'https://www.google-analytics.com/g/collect?en=purchase');
+    expect(sendSpy).toHaveBeenCalledWith('payload');
+    const hits = recentHits();
+    expect(hits).toHaveLength(1);
+    expect(hits[0].id).toBe('ga4');
+  });
+
+  it('bounds the ring buffer (never grows past the cap)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 200 })));
+    installInterceptor();
+    for (let i = 0; i < 120; i++) {
+      await fetch('https://www.google-analytics.com/g/collect?en=purchase');
+    }
+    // MAX_HITS is 50 in the implementation — the buffer must not grow unbounded.
+    expect(recentHits().length).toBeLessThanOrEqual(50);
+  });
 });
