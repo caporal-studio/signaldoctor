@@ -75,3 +75,12 @@ setInterval(() => {
 }, FIELD_STATS_GC_INTERVAL_MS);
 
 console.log(`volume gc scheduled every ${FIELD_STATS_GC_INTERVAL_MS}ms (retention ${VOLUME_RETENTION_DAYS}d)`);
+
+const EVENT_DESTINATIONS_RETENTION_DAYS = Number(process.env.EVENT_DESTINATIONS_RETENTION_DAYS ?? 30);
+
+setInterval(() => {
+  pgStore.pruneEventDestinations(SWEEP_PROJECT_ID, EVENT_DESTINATIONS_RETENTION_DAYS)
+    .catch((err) => console.error('event-destinations gc error:', err.message));
+}, FIELD_STATS_GC_INTERVAL_MS);
+
+console.log(`event-destinations gc scheduled every ${FIELD_STATS_GC_INTERVAL_MS}ms (retention ${EVENT_DESTINATIONS_RETENTION_DAYS}d)`);
