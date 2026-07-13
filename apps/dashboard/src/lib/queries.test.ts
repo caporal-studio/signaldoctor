@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { formatIncidentTitle, formatReconStatus, missingRate, volumeDropRatio, annotateHourlyCounts, type IncidentRow } from './queries.js';
+import { groupDestinationsByEvent, type EventDestinationRow } from './queries.js';
 
 describe('formatIncidentTitle', () => {
   it('prefixes critical incidents with a marker', () => {
@@ -88,5 +89,23 @@ describe('annotateHourlyCounts', () => {
     const [r] = annotateHourlyCounts([{ event_name: 'add_to_cart', hour_start: HS, count: '5' }], []);
     expect(r.status).toBe('ok');
     expect(r.expected).toBeNull();
+  });
+});
+
+describe('groupDestinationsByEvent', () => {
+  it('collapses rows into the distinct destination set per event', () => {
+    const rows: EventDestinationRow[] = [
+      { event_name: 'purchase', destination: 'ga4', hour_start: 'h1', count: '3' },
+      { event_name: 'purchase', destination: 'meta', hour_start: 'h1', count: '2' },
+      { event_name: 'purchase', destination: 'ga4', hour_start: 'h2', count: '1' },
+      { event_name: 'add_to_cart', destination: 'meta', hour_start: 'h1', count: '5' },
+    ];
+    expect(groupDestinationsByEvent(rows)).toEqual([
+      { event_name: 'purchase', destinations: ['ga4', 'meta'] },
+      { event_name: 'add_to_cart', destinations: ['meta'] },
+    ]);
+  });
+  it('returns [] for no rows', () => {
+    expect(groupDestinationsByEvent([])).toEqual([]);
   });
 });
