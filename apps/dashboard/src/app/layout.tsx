@@ -1,5 +1,6 @@
 import '../styles/tokens.css';
 import '../styles/globals.css';
+import { AppShell } from '../components/AppShell.js';
 
 export const metadata = { title: 'SignalDoctor' };
 
@@ -10,7 +11,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body>
-        <div>{children}</div>
+        <AppShell>{children}</AppShell>
       </body>
     </html>
   );
