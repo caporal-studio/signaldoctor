@@ -1,20 +1,16 @@
+import '../styles/tokens.css';
+import '../styles/globals.css';
+
 export const metadata = { title: 'SignalDoctor' };
+
+const themeScript = `(function(){try{var s=localStorage.getItem('sd-theme');var d=window.matchMedia('(prefers-color-scheme: dark)').matches;var t=(s==='dark'||s==='light')?s:(d?'dark':'light');document.documentElement.setAttribute('data-theme',t);}catch(e){document.documentElement.setAttribute('data-theme','light');}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="pt-BR">
-      <body style={{ fontFamily: 'system-ui, sans-serif', margin: 0, padding: 24 }}>
-        <nav style={{ display: 'flex', gap: 16, marginBottom: 24 }}>
-          <strong>SignalDoctor</strong>
-          <a href="/incidents">Incidents</a>
-          <a href="/events">Events</a>
-          <a href="/reconciliation">Reconciliation</a>
-          <a href="/discovered">Discovered</a>
-          <a href="/field-health">Field Health</a>
-          <a href="/volume">Volume</a>
-          <a href="/destinations">Destinos</a>
-        </nav>
-        {children}
+    <html lang="en" suppressHydrationWarning>
+      <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
+      <body>
+        <div>{children}</div>
       </body>
     </html>
   );
