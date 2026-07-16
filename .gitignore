@@ -41,4 +41,5 @@ pgdata/
 
 # AI-generated documentation (nunca subir no git)
 docs/superpowers/
+.superpowers/
 CLAUDE.md
