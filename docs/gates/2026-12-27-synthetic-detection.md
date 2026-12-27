@@ -41,6 +41,7 @@ Scope: "detected" means SignalDoctor observed no browser event for a paid backen
 
 ```bash
 # empty database with db/init applied, plus the app role (db/init/roles/app_role.sql)
+pnpm --filter @signaldoctor/schema --filter @signaldoctor/tracking-plan build
 cd apps/worker
 SETUP_DATABASE_URL=postgres://<owner>@<host>/<db> DATABASE_URL=postgres://signaldoctor_app:<pw>@<host>/<db> \
 WEBHOOK_SECRETS_KEY=$(openssl rand -base64 32) MULTI_PROJECT=true GATE_SEED=20261227 \
@@ -50,3 +51,5 @@ WEBHOOK_SECRETS_KEY=$(openssl rand -base64 32) MULTI_PROJECT=true GATE_SEED=2026
 A second run with seed 424242 also passed (50/50 detected, 0 false alarms, no leakage).
 
 A first run on 27/12 was rejected by the harness itself: delayed events arrived 13–19 s after their order, under the 20 s minimum, because the wait was counted from the start of the run. Fixed in the next commit; detection and leakage results of that run were the same.
+
+Independent reproduction: Dory reran this gate on 27/12 from a clean clone at 77d6510 (seed 20261227, Postgres 16 in a throwaway container initialised by db/init/009_app_role.sh) with the same result: 50/50, 0 false alarms, all isolation checks passed.

@@ -9,7 +9,9 @@
 // nothing about attribution loss or processing inside GA4/Meta.
 //
 // Real time, real Postgres, real collector and worker code; no network beyond localhost.
-// Needs an EMPTY database with db/init applied and the signaldoctor_app role. Run from apps/worker:
+// Needs an EMPTY database with db/init applied and the signaldoctor_app role, and the shared
+// packages built first (pnpm --filter @signaldoctor/schema --filter @signaldoctor/tracking-plan build).
+// Run from apps/worker:
 //   SETUP_DATABASE_URL=postgres://<owner>@host/db DATABASE_URL=postgres://signaldoctor_app:<pw>@host/db \
 //   WEBHOOK_SECRETS_KEY=$(openssl rand -base64 32) MULTI_PROJECT=true GATE_SEED=20261227 \
 //   GATE_REPORT=/path/report.md node_modules/.bin/tsx ../../scripts/gate-synthetic.mts
@@ -237,6 +239,7 @@ const lines = [
   '',
   '```bash',
   '# empty database with db/init applied, plus the app role (db/init/roles/app_role.sql)',
+  'pnpm --filter @signaldoctor/schema --filter @signaldoctor/tracking-plan build',
   'cd apps/worker',
   `SETUP_DATABASE_URL=postgres://<owner>@<host>/<db> DATABASE_URL=postgres://signaldoctor_app:<pw>@<host>/<db> \\`,
   `WEBHOOK_SECRETS_KEY=$(openssl rand -base64 32) MULTI_PROJECT=true GATE_SEED=${SEED} \\`,

@@ -45,6 +45,7 @@ services:
     build: { context: ., dockerfile: apps/collector/Dockerfile }
     restart: unless-stopped
     environment:
+      NODE_ENV: production
       REDIS_URL: redis://redis:6379
       DATABASE_URL: ${APP_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
       MULTI_PROJECT: ${MULTI_PROJECT:-false}
@@ -68,6 +69,7 @@ services:
     build: { context: ., dockerfile: apps/worker/Dockerfile }
     restart: unless-stopped
     environment:
+      NODE_ENV: production
       DATABASE_URL: ${APP_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
       REDIS_URL: redis://redis:6379
       PROJECT_ID: ${PROJECT_ID}
@@ -85,8 +87,10 @@ services:
     build: { context: ., dockerfile: apps/dashboard/Dockerfile }
     restart: unless-stopped
     environment:
+      NODE_ENV: production
       DATABASE_URL: ${APP_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
       PROJECT_ID: ${PROJECT_ID}
+      MULTI_PROJECT: ${MULTI_PROJECT:-false}
       DASHBOARD_USERS: ${DASHBOARD_USERS:-}
       DASHBOARD_AUTH: ${DASHBOARD_AUTH:-}
     depends_on:
