@@ -97,5 +97,10 @@ WEBHOOK_SECRETS_KEY=... node scripts/new-project.mjs loja_a "Loja A" woocommerce
 For hosting other people's stores, set `privacy.browser_fields: declared` in each project's
 plan, so only canonical and declared fields of browser events are stored.
 
+An end-to-end check runs the collector (real database lookups) and the worker (real store)
+against an empty Postgres with `db/init` applied, with two stores: tokens, forged backend
+events, signed WooCommerce webhooks across stores, duplicates, a late browser event and
+worker isolation (`scripts/e2e-multi-project.mts`, run instructions at the top of the file).
+
 Not yet included: Postgres row-level security as a second layer, per-user roles, and
 self-service project creation.
