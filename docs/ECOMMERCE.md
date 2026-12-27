@@ -150,24 +150,35 @@ These are starting points, not exhaustive guides:
 ## 3. Browser (optional): the SDK via GTM
 
 If you also want to know whether the *frontend* captured the purchase (and
-with which `gclid`/UTM attribution), add the SignalDoctor browser SDK as a
-custom HTML tag in Google Tag Manager, firing on your purchase/order
-confirmation trigger:
+with which `gclid`/UTM attribution), install the browser SDK like Google
+Analytics. The dashboard's **Install** page shows these snippets filled in
+with your project's public token.
+
+In the `<head>` of every page:
 
 ```html
 <script>
-  SignalDoctor.init({
-    projectId: 'your_project_id',
-    token: 'your-collector-token',
-    endpoint: 'https://track.example.com/events',
-  });
-  SignalDoctor.track('purchase_completed', {
-    order_id: '{{Order ID}}',
-    value: {{Order Value}},
-    currency: 'BRL',
-  });
+window.signaldoctor=window.signaldoctor||function(){(signaldoctor.q=signaldoctor.q||[]).push(arguments)};
+signaldoctor('init',{token:"<public token>",endpoint:"https://track.example.com/events"});
+</script>
+<script async src="https://track.example.com/sdk.js"></script>
+```
+
+On the order confirmation page (or a GTM custom HTML tag firing there):
+
+```html
+<script>
+signaldoctor('track','purchase_completed',{
+  order_id: '{{Order ID}}',
+  value: {{Order Value}},
+  currency: 'BRL'
+});
 </script>
 ```
+
+Calls made before `sdk.js` loads are queued and replayed. The collector
+serves `sdk.js` and answers CORS on `/events`, so the store's own domain can
+send events to it. The public token can only send browser events.
 
 The SDK automatically reads `utm_source`, `utm_medium`, `utm_campaign`,
 `gclid`, `fbclid`, and `ttclid` off the current page URL and attaches them to

@@ -217,8 +217,10 @@ Browser SDK / curl / e-commerce webhook → Collector (Fastify) → Redis queue 
 - ~~**Per-destination visibility (v1)** — observe which analytics tools each event reached~~
   — done, see "Per-destination visibility" above.
 - ~~**Multi-project + dashboard login**~~ — done, see [`docs/MULTI_PROJECT.md`](./docs/MULTI_PROJECT.md).
-- **Next** — expected-destinations + `destination_missing` alert; tracking-plan editing UI
-  (no more hand-edited YAML + restart); Postgres row-level security; roles; Slack alerts.
+- ~~**Setup in the dashboard**~~ — done: one-line install page, tracking-plan editing without
+  restart, expected destinations + `destination_missing`, Slack alerts, viewer/editor/admin
+  roles, Postgres row-level security. See [`docs/MULTI_PROJECT.md`](./docs/MULTI_PROJECT.md).
+- **Next** — self-service project creation; hosted Cloud (signup, billing).
 - **1.0** — plugin system, community check library, cloud, RBAC.
 
 ## License

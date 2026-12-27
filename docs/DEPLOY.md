@@ -64,6 +64,7 @@ Edit `.env.prod`:
 | `COLLECTOR_BACKEND_TOKEN` | The server-side token for backend integrations that POST `source=backend` events to `/events`. Keep it off every page; it must differ from `COLLECTOR_TOKEN`. Store webhooks don't need it (they use `WEBHOOK_SECRET_*`). |
 | `PROJECT_ID` | An identifier for this install/project (any short string). |
 | `WEBHOOK_SECRET_WOOCOMMERCE` (and one `WEBHOOK_SECRET_*` per webhook source you configure) | The shared secret your e-commerce platform sends back on each webhook call, so SignalDoctor can verify it's really your store calling in. See [`docs/ECOMMERCE.md`](./ECOMMERCE.md). |
+| `WEBHOOK_SECRETS_KEY` | 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts the Slack webhook and signing webhook secrets; collector, worker and dashboard all need the same value. |
 | `SIGNALDOCTOR_APP_PASSWORD` / `APP_DATABASE_URL` | The non-privileged database role the apps connect as, so Postgres row-level security applies. Required with `MULTI_PROJECT=true`; see [`docs/MULTI_PROJECT.md`](./MULTI_PROJECT.md). |
 | `DASHBOARD_USERS` | Who can log in to the dashboard, as `username:hash:projectId` entries. **Required in production**: without it the dashboard answers `503`. Generate each hash with `node scripts/hash-password.mjs`. See [`docs/MULTI_PROJECT.md`](./MULTI_PROJECT.md). |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Credentials for the internal Postgres database. Pick a strong password — this is not exposed outside the Docker network, but don't leave the example value in place. |

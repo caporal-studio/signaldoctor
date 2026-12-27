@@ -18,8 +18,13 @@ node scripts/hash-password.mjs 'a long password'
 ```
 
 ```env
-DASHBOARD_USERS=ana:pbkdf2-sha256$210000$...$...:project_local
+DASHBOARD_USERS=ana:pbkdf2-sha256$210000$...$...:project_local:admin,vera:pbkdf2-sha256$210000$...$...:project_local
 ```
+
+The optional fourth field is the role: `viewer` (default; reads everything), `editor` (also
+edits the tracking plan) or `admin` (also manages Slack alerts). The middleware forwards the
+role and the username, overwriting anything the browser sends, and every save checks it on
+the server.
 
 In Docker Compose `.env` files, write each `$` in the hash as `$$`, or Compose will try to
 expand it as a variable.
@@ -102,6 +107,25 @@ against an empty Postgres with `db/init` applied, with two stores: tokens, forge
 events, signed WooCommerce webhooks across stores, duplicates, a late browser event and
 worker isolation (`scripts/e2e-multi-project.mts`, run instructions at the top of the file).
 
+## Setup pages in the dashboard
+
+- **Install:** the head snippet with the project's public token, the purchase snippet, each
+  webhook source's URL and how it authenticates, and whether browser events and store
+  webhooks arrived in the last 24 h. Needs `COLLECTOR_PUBLIC_URL` (the production compose sets
+  it to `https://$SIGNALDOCTOR_DOMAIN`).
+- **Tracking plan:** editors edit and save the plan. It is validated (webhook secrets must be
+  `WEBHOOK_SECRET_*`, 64 KB at most), kept with a history, and replaces the file plan for that
+  project. Collector and worker pick it up within `PLAN_REFRESH_MS` (15 s), no restart.
+- **Alerts:** admins save a Slack incoming webhook (stored encrypted under
+  `WEBHOOK_SECRETS_KEY`, which the dashboard and worker need) and a minimum severity. Each new
+  incident is sent once; turning alerts on starts from that moment; failures are retried up
+  to 5 times. Only `https://hooks.slack.com/services/...` is accepted.
+- **Expected destinations:** in the plan, `expected_destinations: { destinations: [ga4, meta],
+  max_missing_rate: 0.3, min_events: 20 }` on an event raises `destination_missing` for each
+  closed hour in which a tool was observed on fewer than 70% of at least 20 browser events.
+
+`scripts/e2e-setup-features.mts` checks all of this against a real Postgres as the app role.
+
 ## Row-level security (second wall between projects)
 
 Every data table has a Postgres row-level-security policy (`db/init/008_row_level_security.sql`).
@@ -123,5 +147,6 @@ In production with `MULTI_PROJECT=true`, the worker and dashboard refuse to quer
 role that bypasses RLS (superuser or `BYPASSRLS`) and say so in the log. The app role can
 only read `projects` and `project_webhook_secrets`; creating projects stays an owner task.
 
-Not yet included: per-user roles, self-service project creation, and a test of the Docker
+Not yet included: self-service project creation (projects are created with
+`scripts/new-project.mjs`), and a test of the Docker
 init hook inside a real container (its `psql` call was checked against a local Postgres).
