@@ -128,7 +128,7 @@ for (const s of STORES) await runSweep(s, pgStore, plan, new Date().toISOString(
 const orphanBeforeWindow = (await setup.query(`SELECT count(*)::int n FROM incidents WHERE check_name = 'reconcile_orphan_backend'`)).rows[0].n;
 
 // Phase 2: delayed browser events, at least MIN_DELAY_S after their backend, inside the window.
-await sleep(Math.max(0, t0 + MIN_DELAY_S * 1000 - Date.now()));
+await sleep(Math.max(0, Math.max(...backendAt.values()) + MIN_DELAY_S * 1000 - Date.now()));
 const delays: number[] = [];
 for (const s of STORES) for (const o of orders[s].filter((x) => x.kind === 'delayed')) {
   status(await browser(s, o), 202, 'delayed browser');
