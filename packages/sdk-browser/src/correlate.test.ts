@@ -45,3 +45,23 @@ describe('correlateDestinations', () => {
     expect(correlateDestinations([], 'purchase', now, w)).toEqual([]);
   });
 });
+
+describe('canonical SignalDoctor names', () => {
+  const now = 1_000_000;
+  const w = 3000;
+  it('matches the GA4 purchase hit for purchase_completed (regression)', () => {
+    const buf: Hit[] = [
+      { id: 'ga4', eventType: 'purchase', t: now - 100 },
+      { id: 'meta', eventType: 'Purchase', t: now - 50 },
+    ];
+    expect(correlateDestinations(buf, 'purchase_completed', now, w).sort()).toEqual(['ga4', 'meta']);
+  });
+  it('treats purchase_completed as a conversion for untyped destinations', () => {
+    const buf: Hit[] = [{ id: 'google_ads', eventType: null, t: now - 10 }];
+    expect(correlateDestinations(buf, 'purchase_completed', now, w)).toEqual(['google_ads']);
+  });
+  it('still keeps unrelated hits out', () => {
+    const buf: Hit[] = [{ id: 'ga4', eventType: 'page_view', t: now - 10 }];
+    expect(correlateDestinations(buf, 'purchase_completed', now, w)).toEqual([]);
+  });
+});

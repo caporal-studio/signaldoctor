@@ -8,10 +8,17 @@ const TYPE_ALIASES: Record<string, string[]> = {
   begin_checkout: ['begin_checkout', 'InitiateCheckout'],
 };
 
+// SignalDoctor's own canonical event names -> the destination type they correspond to.
+// The documented plan uses purchase_completed; GA4 calls the same hit `purchase`.
+const CANONICAL_NAMES: Record<string, string> = {
+  purchase_completed: 'purchase',
+};
+
 // Canonical types treated as conversions — the only events an untyped destination may attach to.
 const CONVERSION_TYPES = new Set(['purchase']);
 
-function matchesType(hitType: string | null, eventType: string): boolean {
+function matchesType(hitType: string | null, rawEventType: string): boolean {
+  const eventType = CANONICAL_NAMES[rawEventType] ?? rawEventType;
   if (hitType === null) return CONVERSION_TYPES.has(eventType); // untyped → conversions only
   const aliases = TYPE_ALIASES[eventType];
   if (aliases) return aliases.includes(hitType);
