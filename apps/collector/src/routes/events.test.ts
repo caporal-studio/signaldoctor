@@ -47,15 +47,47 @@ describe('POST /events', () => {
     expect(enqueued[0].event.order_id).toBe('order_789');
   });
 
-  it('preserves source=backend on the enqueued event', async () => {
+  it('accepts source=backend only with the backend token', async () => {
+    const res = await app().inject({
+      method: 'POST',
+      url: '/events',
+      headers: { authorization: 'Bearer local-dev-backend-token' },
+      payload: { ...validPurchase, source: 'backend' },
+    });
+    expect(res.statusCode).toBe(202);
+    expect(enqueued[0].projectId).toBe('project_local');
+    expect(enqueued[0].event.source).toBe('backend');
+  });
+
+  it('marks events sent with the backend token as backend even without a source field', async () => {
+    await app().inject({
+      method: 'POST',
+      url: '/events',
+      headers: { authorization: 'Bearer local-dev-backend-token' },
+      payload: validPurchase,
+    });
+    expect(enqueued[0].event.source).toBe('backend');
+  });
+
+  it('refuses source=backend from the public SDK token (forged source of truth)', async () => {
     const res = await app().inject({
       method: 'POST',
       url: '/events',
       headers: { authorization: 'Bearer local-dev-token' },
       payload: { ...validPurchase, source: 'backend' },
     });
-    expect(res.statusCode).toBe(202);
-    expect(enqueued[0].event.source).toBe('backend');
+    expect(res.statusCode).toBe(403);
+    expect(enqueued).toHaveLength(0);
+  });
+
+  it('forces source=browser for the public SDK token', async () => {
+    await app().inject({
+      method: 'POST',
+      url: '/events',
+      headers: { authorization: 'Bearer local-dev-token' },
+      payload: { ...validPurchase, source: 'browser' },
+    });
+    expect(enqueued[0].event.source).toBe('browser');
   });
 
   it('defaults source to browser when omitted', async () => {
@@ -73,7 +105,7 @@ describe('POST /events', () => {
     const res = await app().inject({
       method: 'POST',
       url: '/events',
-      headers: { authorization: 'Bearer local-dev-token' },
+      headers: { authorization: 'Bearer local-dev-backend-token' },
       payload: {
         event_name: 'lead_captured',
         event_type: 'lead',

@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { resolveProject } from './auth.js';
+import { resolveProject, resolveBackendProject } from './auth.js';
 
 // Resolves an ingestion token to a project id, or null when the token is not accepted.
 export type ProjectResolver = (token: string | undefined) => Promise<string | null>;
@@ -11,6 +11,7 @@ export type TokenHashLookup = (tokenHash: string) => Promise<string | null>;
 export type WebhookSecretLookup = (projectId: string, source: string) => Promise<string | null>;
 
 const DEV_TOKEN = 'local-dev-token';
+const DEV_BACKEND_TOKEN = 'local-dev-backend-token';
 
 // Project ids become file names for per-project tracking plans, so they are restricted
 // to a safe character set (no path separators, no dots).
@@ -40,12 +41,17 @@ export function legacyResolver(): ProjectResolver {
   return async (token) => resolveProject(token);
 }
 
+// Single-project mode: the COLLECTOR_BACKEND_TOKEN that may submit source=backend events.
+export function legacyBackendResolver(): ProjectResolver {
+  return async (token) => resolveBackendProject(token);
+}
+
 // Multi-project mode: the token's hash must belong to an active project. In production the
 // well-known dev token is refused even if the dev seed row is still present in the database.
 export function lookupResolver(lookup: TokenHashLookup): ProjectResolver {
   return async (token) => {
     if (!token) return null;
-    if (process.env.NODE_ENV === 'production' && token === DEV_TOKEN) return null;
+    if (process.env.NODE_ENV === 'production' && (token === DEV_TOKEN || token === DEV_BACKEND_TOKEN)) return null;
     return lookup(hashToken(token));
   };
 }

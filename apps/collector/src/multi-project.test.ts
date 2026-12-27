@@ -9,6 +9,10 @@ const tokenOwners: Record<string, string> = {
   [hashToken('token-a')]: 'project_a',
   [hashToken('token-b')]: 'project_b',
 };
+const backendOwners: Record<string, string> = {
+  [hashToken('backend-a')]: 'project_a',
+  [hashToken('backend-b')]: 'project_b',
+};
 const secretHashes: Record<string, string> = {
   'project_a|woocommerce': hashToken('secret-a'),
   'project_b|woocommerce': hashToken('secret-b'),
@@ -34,6 +38,7 @@ const app = () => buildServer({
   enqueue: async (j) => { enqueued.push(j); },
   multi: {
     resolve: lookupResolver(async (h) => tokenOwners[h] ?? null),
+    resolveBackend: lookupResolver(async (h) => backendOwners[h] ?? null),
     planFor: () => plan,
     secretHashFor: async (p, s) => secretHashes[`${p}|${s}`] ?? null,
   },
@@ -52,6 +57,16 @@ describe('multi-project /events', () => {
   it('rejects an unknown token, and the legacy dev token is not special', async () => {
     const res = await app().inject({ method: 'POST', url: '/events', headers: { authorization: 'Bearer local-dev-token' }, payload: event });
     expect(res.statusCode).toBe(401);
+    expect(enqueued).toHaveLength(0);
+  });
+  it('accepts backend events only with that project\'s backend token', async () => {
+    const res = await app().inject({ method: 'POST', url: '/events', headers: { authorization: 'Bearer backend-b' }, payload: { ...event, source: 'backend' } });
+    expect(res.statusCode).toBe(202);
+    expect(enqueued[0]).toMatchObject({ projectId: 'project_b', event: { source: 'backend' } });
+  });
+  it('refuses a forged backend event sent with the public token', async () => {
+    const res = await app().inject({ method: 'POST', url: '/events', headers: { authorization: 'Bearer token-a' }, payload: { ...event, source: 'backend' } });
+    expect(res.statusCode).toBe(403);
     expect(enqueued).toHaveLength(0);
   });
 });

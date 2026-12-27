@@ -63,7 +63,8 @@ The login is HTTP Basic over the HTTPS that Caddy already provides.
 
 | | Single-project | Multi-project |
 |---|---|---|
-| Browser SDK / backend `/events` | `Authorization: Bearer <COLLECTOR_TOKEN>` | `Authorization: Bearer <project token>` |
+| Browser SDK `/events` (`source=browser`) | `Authorization: Bearer <COLLECTOR_TOKEN>` | `Authorization: Bearer <project public token>` |
+| Server-side `/events` (`source=backend`) | `Authorization: Bearer <COLLECTOR_BACKEND_TOKEN>` | `Authorization: Bearer <project backend token>` |
 | Order webhook URL | `/ingest/webhook/<source>` | `/ingest/<projectId>/webhook/<source>` |
 | Webhook secret | `WEBHOOK_SECRET_*` env var | per project, stored hashed |
 | Tracking plan | `signaldoctor.yaml` | `TRACKING_PLAN_DIR/<projectId>.yaml` (or the shared file) |
@@ -73,6 +74,9 @@ that cannot set custom headers, as `?secret=`. A secret only works on its own pr
 
 ## Isolation guarantees and how they are tested
 
+- The event's source comes from the credential, never from the request body: the public
+  token can only send `source=browser`, and `source=backend` (the reconciliation's source of
+  truth) needs the backend token (`apps/collector/src/routes/events.test.ts`).
 - The collector resolves a project only from the hash of its token; a token or webhook
   secret of one project is rejected on another (`apps/collector/src/multi-project.test.ts`).
 - The worker runs sweeps, evaluations and retention once per active project, and one

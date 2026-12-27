@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { resolveProject, assertSecureAuthConfig } from './auth.js';
+import { resolveProject, resolveBackendProject, assertSecureAuthConfig } from './auth.js';
 
 const ORIG = { ...process.env };
 afterEach(() => {
@@ -51,6 +51,46 @@ describe('assertSecureAuthConfig', () => {
   it('passes in production with a real token', () => {
     process.env.NODE_ENV = 'production';
     process.env.COLLECTOR_TOKEN = 'a-long-random-production-token';
+    expect(() => assertSecureAuthConfig()).not.toThrow();
+  });
+});
+
+describe('resolveBackendProject', () => {
+  it('accepts the dev backend token outside production only', () => {
+    delete process.env.NODE_ENV;
+    delete process.env.COLLECTOR_BACKEND_TOKEN;
+    expect(resolveBackendProject('local-dev-backend-token')).toBe('project_local');
+    process.env.NODE_ENV = 'production';
+    expect(resolveBackendProject('local-dev-backend-token')).toBeNull();
+  });
+  it('never accepts the public SDK token as a backend credential', () => {
+    delete process.env.NODE_ENV;
+    expect(resolveBackendProject('local-dev-token')).toBeNull();
+  });
+  it('treats an empty COLLECTOR_BACKEND_TOKEN as not configured', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.COLLECTOR_TOKEN = 'a-long-random-production-token';
+    process.env.COLLECTOR_BACKEND_TOKEN = '';
+    expect(resolveBackendProject('')).toBeNull();
+    expect(() => assertSecureAuthConfig()).not.toThrow();
+  });
+  it('uses COLLECTOR_BACKEND_TOKEN when set', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.COLLECTOR_BACKEND_TOKEN = 'a-long-random-backend-token';
+    expect(resolveBackendProject('a-long-random-backend-token')).toBe('project_local');
+    expect(resolveBackendProject('wrong')).toBeNull();
+  });
+});
+
+describe('assertSecureAuthConfig with a backend token', () => {
+  it('refuses a backend token equal to the public token or the dev value', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.COLLECTOR_TOKEN = 'a-long-random-production-token';
+    process.env.COLLECTOR_BACKEND_TOKEN = 'a-long-random-production-token';
+    expect(() => assertSecureAuthConfig()).toThrow(/COLLECTOR_BACKEND_TOKEN/);
+    process.env.COLLECTOR_BACKEND_TOKEN = 'local-dev-backend-token';
+    expect(() => assertSecureAuthConfig()).toThrow(/COLLECTOR_BACKEND_TOKEN/);
+    process.env.COLLECTOR_BACKEND_TOKEN = 'another-long-random-backend-token';
     expect(() => assertSecureAuthConfig()).not.toThrow();
   });
 });

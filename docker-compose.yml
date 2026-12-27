@@ -29,6 +29,7 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       COLLECTOR_TOKEN: local-dev-token
+      COLLECTOR_BACKEND_TOKEN: local-dev-backend-token
       PROJECT_ID: project_local
       PORT: 8080
       TRACKING_PLAN_PATH: /config/signaldoctor.yaml

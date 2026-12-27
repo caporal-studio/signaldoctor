@@ -60,7 +60,8 @@ Edit `.env.prod`:
 | Variable | What it is |
 |---|---|
 | `SIGNALDOCTOR_DOMAIN` | The domain you pointed at the server in step 2 (e.g. `track.example.com`). Caddy uses this to request its HTTPS certificate. |
-| `COLLECTOR_TOKEN` | The Bearer token your browser SDK / backend integrations use to authenticate against `/events`. Generate a long random string (e.g. `openssl rand -hex 32`). |
+| `COLLECTOR_TOKEN` | The public Bearer token your browser SDK uses against `/events`. It is visible in your pages, so it can only send `source=browser` events. Generate a long random string (e.g. `openssl rand -hex 32`). |
+| `COLLECTOR_BACKEND_TOKEN` | The server-side token for backend integrations that POST `source=backend` events to `/events`. Keep it off every page; it must differ from `COLLECTOR_TOKEN`. Store webhooks don't need it (they use `WEBHOOK_SECRET_*`). |
 | `PROJECT_ID` | An identifier for this install/project (any short string). |
 | `WEBHOOK_SECRET_WOOCOMMERCE` (and one `WEBHOOK_SECRET_*` per webhook source you configure) | The shared secret your e-commerce platform sends back on each webhook call, so SignalDoctor can verify it's really your store calling in. See [`docs/ECOMMERCE.md`](./ECOMMERCE.md). |
 | `DASHBOARD_USERS` | Who can log in to the dashboard, as `username:hash:projectId` entries. **Required in production**: without it the dashboard answers `503`. Generate each hash with `node scripts/hash-password.mjs`. See [`docs/MULTI_PROJECT.md`](./MULTI_PROJECT.md). |

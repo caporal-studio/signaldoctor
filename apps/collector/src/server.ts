@@ -9,6 +9,7 @@ import type { TrackingPlan } from '@signaldoctor/tracking-plan';
 
 export type MultiProjectOptions = {
   resolve: ProjectResolver;
+  resolveBackend: ProjectResolver;
   planFor: (projectId: string) => TrackingPlan;
   secretHashFor: WebhookSecretLookup;
 };
@@ -22,7 +23,7 @@ export function buildServer(opts: {
   const app = Fastify({ logger: false });
   app.get('/health', async () => ({ ok: true }));
   if (opts.multi) {
-    registerEventsRoute(app, opts.enqueue, opts.multi.resolve);
+    registerEventsRoute(app, opts.enqueue, opts.multi.resolve, opts.multi.resolveBackend);
     registerProjectWebhookRoute(app, opts.multi.planFor, opts.multi.secretHashFor, opts.enqueue);
     return app;
   }
@@ -40,6 +41,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const db = await import('./projects-db.js');
     multi = {
       resolve: lookupResolver(db.lookupProjectByTokenHash),
+      resolveBackend: lookupResolver(db.lookupProjectByBackendTokenHash),
       planFor: createPlanLoader(plan),
       secretHashFor: db.lookupWebhookSecretHash,
     };

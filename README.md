@@ -140,10 +140,12 @@ matched by whatever `match_key` you configure:
 - **Browser events** sent via the SDK default to `"source": "browser"` — no change
   needed to existing integrations.
 - **Backend events**: POST your server-side confirmations to the same `/events`
-  endpoint with `"source": "backend"`, e.g.:
+  endpoint with the **backend token** (`COLLECTOR_BACKEND_TOKEN`, never shipped to a page).
+  The source comes from the token: the public SDK token can't send `source=backend`
+  (it gets `403`), so nobody can forge the reconciliation's source of truth. E.g.:
   ```bash
   curl -X POST localhost:8080/events \
-    -H "Authorization: Bearer local-dev-token" \
+    -H "Authorization: Bearer local-dev-backend-token" \
     -H "Content-Type: application/json" \
     -d '{"event_name":"purchase_completed","event_type":"conversion","timestamp":"2026-07-08T10:00:00Z","order_id":"o1","value":249.9,"currency":"BRL","source":"backend"}'
   ```

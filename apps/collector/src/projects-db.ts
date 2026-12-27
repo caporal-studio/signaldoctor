@@ -16,6 +16,14 @@ export const lookupProjectByTokenHash: TokenHashLookup = async (tokenHash) => {
   return rows[0]?.id ?? null;
 };
 
+export const lookupProjectByBackendTokenHash: TokenHashLookup = async (tokenHash) => {
+  const { rows } = await getPool().query(
+    `SELECT id FROM projects WHERE backend_token_hash = $1 AND active = true`,
+    [tokenHash],
+  );
+  return rows[0]?.id ?? null;
+};
+
 export const lookupWebhookSecretHash: WebhookSecretLookup = async (projectId, source) => {
   const { rows } = await getPool().query(
     `SELECT s.secret_hash

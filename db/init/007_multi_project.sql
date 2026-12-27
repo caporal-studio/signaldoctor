@@ -1,6 +1,8 @@
 -- Multi-project mode (core, MIT): many projects share one database, each with its own
 -- ingestion token and webhook secrets. Tokens and secrets are stored only as SHA-256 hashes.
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS token_hash TEXT;
+-- Separate credential for server-side (source=backend) events; never shipped to browsers.
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS backend_token_hash TEXT;
 ALTER TABLE projects ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE projects ALTER COLUMN token DROP NOT NULL;
 
@@ -9,6 +11,7 @@ SET token_hash = encode(sha256(convert_to(token, 'UTF8')), 'hex')
 WHERE token_hash IS NULL AND token IS NOT NULL;
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_token_hash ON projects (token_hash);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_backend_token_hash ON projects (backend_token_hash);
 
 CREATE TABLE IF NOT EXISTS project_webhook_secrets (
   project_id   TEXT NOT NULL REFERENCES projects (id) ON DELETE CASCADE,

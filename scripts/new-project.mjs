@@ -15,13 +15,15 @@ if (!id || !name || !safe(id) || !sources.every(safe)) {
 const sha = (v) => createHash('sha256').update(v, 'utf8').digest('hex');
 const lit = (v) => `'${v.replace(/'/g, "''")}'`;
 const token = randomBytes(32).toString('base64url');
+const backendToken = randomBytes(32).toString('base64url');
 const secrets = sources.map((s) => [s, randomBytes(24).toString('base64url')]);
 
 console.log('# Store these now; they are not saved anywhere and cannot be recovered.');
-console.log(`ingestion token (SDK / backend /events): ${token}`);
+console.log(`public token (browser SDK, /events, source=browser): ${token}`);
+console.log(`backend token (server-side /events, source=backend; never in a page): ${backendToken}`);
 for (const [s, v] of secrets) console.log(`webhook secret for ${s}: ${v}   ->  POST /ingest/${id}/webhook/${s}`);
 console.log('\n-- SQL (hashes only):');
-console.log(`INSERT INTO projects (id, name, token_hash) VALUES (${lit(id)}, ${lit(name)}, ${lit(sha(token))});`);
+console.log(`INSERT INTO projects (id, name, token_hash, backend_token_hash) VALUES (${lit(id)}, ${lit(name)}, ${lit(sha(token))}, ${lit(sha(backendToken))});`);
 console.log(`INSERT INTO project_settings (project_id) VALUES (${lit(id)}) ON CONFLICT (project_id) DO NOTHING;`);
 for (const [s, v] of secrets) {
   console.log(`INSERT INTO project_webhook_secrets (project_id, source, secret_hash) VALUES (${lit(id)}, ${lit(s)}, ${lit(sha(v))});`);
