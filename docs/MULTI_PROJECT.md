@@ -94,5 +94,8 @@ WEBHOOK_SECRETS_KEY=... node scripts/new-project.mjs loja_a "Loja A" woocommerce
 - The middleware always overwrites the project header, so a client cannot pick a project by
   sending it (`apps/dashboard/src/middleware.ts`).
 
+For hosting other people's stores, set `privacy.browser_fields: declared` in each project's
+plan, so only canonical and declared fields of browser events are stored.
+
 Not yet included: Postgres row-level security as a second layer, per-user roles, and
 self-service project creation.

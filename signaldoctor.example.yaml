@@ -43,3 +43,9 @@ webhooks:
       currency: "currency"
       status: "status"
       email: "billing.email"
+
+# Privacy: what is stored from browser events. `all` (default) keeps every field the page sends;
+# `declared` keeps only canonical fields plus the fields this plan names for each event, so
+# personal data a page happens to send (CPF, phone, address) is never written to the database.
+privacy:
+  browser_fields: all

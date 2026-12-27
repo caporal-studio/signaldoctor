@@ -57,9 +57,18 @@ const webhookSpecSchema = z.object({
   allow_query_secret: z.boolean().default(false),
 });
 
+// What the worker keeps from a browser event's payload. `all` (default) keeps every field, as
+// before. `declared` keeps only canonical fields plus the fields the plan names for that event
+// (required, match_key, compare, monitor_fields), so personal data a page happens to send is
+// never stored. Backend events are already reduced to the webhook map.
+const privacySchema = z.object({
+  browser_fields: z.enum(['all', 'declared']).default('all'),
+});
+
 const trackingPlanSchema = z.object({
   events: z.record(z.string(), eventSpecSchema).default({}),
   webhooks: z.record(z.string(), webhookSpecSchema).default({}),
+  privacy: privacySchema.default({ browser_fields: 'all' }),
 });
 
 export type CompareMode = 'exact' | 'numeric' | 'normalized';
@@ -78,7 +87,8 @@ export type WebhookSpec = {
   accept_when?: WebhookAcceptWhen;
   allow_query_secret?: boolean;
 };
-export type TrackingPlan = { events: Record<string, EventSpec>; webhooks: Record<string, WebhookSpec> };
+export type PrivacySpec = { browser_fields: 'all' | 'declared' };
+export type TrackingPlan = { events: Record<string, EventSpec>; webhooks: Record<string, WebhookSpec>; privacy?: PrivacySpec };
 
 export const EMPTY_PLAN: TrackingPlan = { events: {}, webhooks: {} };
 

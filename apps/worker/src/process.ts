@@ -8,6 +8,7 @@ import { deriveDiscovery } from './discover.js';
 import { windowStart, isFieldMissing } from './fieldstats/bucket.js';
 import { hourStart } from './volume/slice.js';
 import { sanitizeDestinations } from './destinations.js';
+import { storableEvent } from './privacy.js';
 
 export type EventJob = { projectId: string; event: CanonicalEvent; receivedAt: string };
 
@@ -60,7 +61,7 @@ export async function processEvent(
   store: Store,
   plan: TrackingPlan,
 ): Promise<{ eventId: string; incidents: number }> {
-  const eventId = await store.insertEvent(job);
+  const eventId = await store.insertEvent({ ...job, event: storableEvent(job.event, plan) });
 
   const d = deriveDiscovery(job.event, plan);
   if (d) await store.recordDiscovery(job.projectId, d.eventName, d.fields);
