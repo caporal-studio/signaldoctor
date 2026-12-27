@@ -113,3 +113,52 @@ describe('reconcileArrival (plan-driven)', () => {
     expect(persisted.some((p) => p.status === 'pending')).toBe(true);
   });
 });
+
+describe('browser event absent or delayed (WP Rocket-style delayed tags)', () => {
+  const both = (previousStatus: PersistedStatus): ReconRecord => ({
+    matchKey: 'o1', backendFields: { value: 100, currency: 'BRL' }, browserFields: { value: 100, currency: 'BRL' },
+    hasBackend: true, hasBrowser: true, firstSeenAt: '2026-07-08T10:00:00.000Z', previousStatus,
+  });
+
+  it('absent: a backend order with no browser event is flagged only after the window', async () => {
+    const rec: ReconRecord = { matchKey: 'o1', backendFields: { value: 100, currency: 'BRL' }, browserFields: null,
+      hasBackend: true, hasBrowser: false, firstSeenAt: '2026-07-08T10:00:00.000Z' };
+    const { store } = makeStore(rec);
+    expect(await reconcileArrival(purchaseJob('backend', 100), 'e1', store, plan, '2026-07-08T10:30:00.000Z')).toBeNull();
+    const incidents: unknown[] = [];
+    await runSweep('project_local', {
+      getProjectSettings: async () => baseSettings,
+      listUnresolvedReconciliations: async () => [{ rec, eventName: 'purchase_completed' }],
+      setReconciliationStatus: async () => {},
+      insertReconIncident: async (i) => { incidents.push(i); },
+    }, plan, '2026-07-08T11:00:01.000Z');
+    expect(incidents).toHaveLength(1);
+  });
+
+  it('delayed within the window: matched, no incident', async () => {
+    const { store, statuses } = makeStore(both('pending'));
+    const r = await reconcileArrival(purchaseJob('browser', 100), 'e2', store, plan, '2026-07-08T10:40:00.000Z');
+    expect(r?.status).toBe('matched');
+    expect(r?.checkName).toBeNull();
+    expect(statuses.at(-1)?.status).toBe('matched');
+  });
+
+  it('delayed past the window: closes the false orphan and reports the browser side as late', async () => {
+    const resolved: string[] = [];
+    const { store, statuses } = makeStore(both('orphan_backend'));
+    const r = await reconcileArrival(purchaseJob('browser', 100), 'e3',
+      { ...store, resolveReconIncident: async (_p, key, check) => { resolved.push(`${key}:${check}`); } },
+      plan, '2026-07-08T12:00:00.000Z');
+    expect(resolved).toEqual(['o1:reconcile_orphan_backend']);
+    expect(r).toMatchObject({ status: 'matched', checkName: 'reconcile_late_browser', severity: 'medium' });
+    expect(statuses.at(-1)?.status).toBe('matched');
+  });
+
+  it('delayed past the window with a different value: closes the orphan and keeps the mismatch', async () => {
+    const rec = { ...both('orphan_backend'), browserFields: { value: 90, currency: 'BRL' } };
+    const { store } = makeStore(rec);
+    const r = await reconcileArrival(purchaseJob('browser', 90), 'e4',
+      { ...store, resolveReconIncident: async () => {} }, plan, '2026-07-08T12:00:00.000Z');
+    expect(r?.checkName).toBe('reconcile_field_mismatch');
+  });
+});

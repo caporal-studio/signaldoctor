@@ -80,7 +80,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
        VALUES ($1,$2,$3,'pending',$4,$5,$6)
        ON CONFLICT (project_id, order_id) DO UPDATE
          SET ${col} = EXCLUDED.${col}, ${fieldsCol} = EXCLUDED.${fieldsCol}, event_name = EXCLUDED.event_name
-       RETURNING order_id, event_name, backend_event_id, browser_event_id, backend_fields, browser_fields, first_seen_at`,
+       RETURNING order_id, event_name, backend_event_id, browser_event_id, backend_fields, browser_fields, first_seen_at, status`,
       [input.projectId, input.matchKey, input.eventName ?? null, input.eventId, JSON.stringify(input.fields), input.occurredAt],
     );
     const row = rows[0];
@@ -91,7 +91,16 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
       hasBackend: row.backend_event_id !== null,
       hasBrowser: row.browser_event_id !== null,
       firstSeenAt: new Date(row.first_seen_at).toISOString(),
+      previousStatus: row.status,
     };
+  },
+
+  async resolveReconIncident(projectId, matchKey, checkName) {
+    await pool.query(
+      `UPDATE incidents SET status = 'resolved'
+       WHERE project_id = $1 AND check_name = $3 AND evidence->>'match_key' = $2 AND status = 'open'`,
+      [projectId, matchKey, checkName],
+    );
   },
 
   async setReconciliationStatus(projectId, matchKey, status) {

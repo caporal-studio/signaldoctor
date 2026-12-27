@@ -41,6 +41,7 @@ export type Store = {
     eventId: string; fields: Record<string, unknown>; occurredAt: string; eventName?: string;
   }): Promise<ReconRecord>;
   setReconciliationStatus(projectId: string, matchKey: string, status: PersistedStatus): Promise<void>;
+  resolveReconIncident(projectId: string, matchKey: string, checkName: string): Promise<void>;
   recordDiscovery(projectId: string, eventName: string, fields: string[]): Promise<void>;
   recordFieldStats(input: {
     projectId: string;

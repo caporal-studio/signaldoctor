@@ -14,6 +14,8 @@ export type ReconStore = {
     eventId: string; fields: Record<string, unknown>; occurredAt: string; eventName?: string;
   }): Promise<ReconRecord>;
   setReconciliationStatus(projectId: string, matchKey: string, status: PersistedStatus): Promise<void>;
+  // Closes the open incident of a given check for this match key (the orphan was not one).
+  resolveReconIncident?(projectId: string, matchKey: string, checkName: string): Promise<void>;
 };
 
 export async function reconcileArrival(
@@ -49,5 +51,19 @@ export async function reconcileArrival(
   // the sweep and the orphan would silently never be flagged.
   const status: PersistedStatus = result ? result.status : 'pending';
   await store.setReconciliationStatus(job.projectId, matchKey, status);
+
+  // The browser event arrived after the sweep had already flagged the order as having none
+  // (e.g. a tag delayed until the first user interaction). The orphan was wrong: close it, and
+  // say the browser side was late, which is a different problem from "never fired".
+  if (side === 'browser' && merged.previousStatus === 'orphan_backend' && result) {
+    await store.resolveReconIncident?.(job.projectId, matchKey, 'reconcile_orphan_backend');
+    return {
+      status: result.status,
+      checkName: result.checkName ?? 'reconcile_late_browser',
+      severity: result.checkName ? result.severity : 'medium',
+      title: result.checkName ? result.title : `Evento de browser chegou depois da janela: ${matchKey}`,
+      evidence: { ...result.evidence, late_after_orphan: true, first_seen_at: merged.firstSeenAt, browser_received_at: job.receivedAt },
+    };
+  }
   return result;
 }

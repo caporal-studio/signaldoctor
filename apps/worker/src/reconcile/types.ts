@@ -23,12 +23,14 @@ export type ReconRecord = {
   hasBackend: boolean;
   hasBrowser: boolean;
   firstSeenAt: string; // ISO
+  // Status the row had before this arrival (absent for a new row).
+  previousStatus?: PersistedStatus;
 };
 
 export type ReconCheckResult = {
   status: ReconStatus;
   checkName: string | null; // null when matched (no incident)
-  severity: 'critical' | 'high';
+  severity: 'critical' | 'high' | 'medium';
   title: string;
   evidence: Record<string, unknown>;
 } | null;
