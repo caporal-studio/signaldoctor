@@ -1,15 +1,27 @@
 // Dashboard access control. Runs in Next.js middleware (edge runtime), so it uses only
 // Web Crypto (PBKDF2) and no database. Users are configured in DASHBOARD_USERS as
-// comma-separated `username:hash:projectId` entries; `hash` comes from scripts/hash-password.mjs.
+// comma-separated `username:hash:projectId[:role]` entries; `hash` comes from
+// scripts/hash-password.mjs. Roles: viewer (read only, the default), editor (also edits the
+// tracking plan and the expected destinations), admin (also manages alert settings such as
+// the Slack webhook).
 
 export const PROJECT_HEADER = 'x-sd-project';
+export const ROLE_HEADER = 'x-sd-role';
 
-export type DashboardUser = { username: string; hash: string; projectId: string };
+export const ROLES = ['viewer', 'editor', 'admin'] as const;
+export type Role = (typeof ROLES)[number];
+
+export function hasRole(actual: string | null | undefined, needed: Role): boolean {
+  const a = ROLES.indexOf(actual as Role);
+  return a >= 0 && a >= ROLES.indexOf(needed);
+}
+
+export type DashboardUser = { username: string; hash: string; projectId: string; role: Role };
 
 type Bytes = Uint8Array<ArrayBuffer>;
 
 export type AccessDecision =
-  | { allow: true; projectId: string }
+  | { allow: true; projectId: string; role: Role }
   | { allow: false; status: 401 | 503; message: string };
 
 const PROJECT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -21,15 +33,13 @@ export function parseUsers(raw: string | undefined): DashboardUser[] {
     .map((e) => e.trim())
     .filter(Boolean)
     .map((entry) => {
-      // username may not contain ':'; the hash itself uses '$' separators only.
-      const first = entry.indexOf(':');
-      const last = entry.lastIndexOf(':');
-      if (first <= 0 || last === first) return null;
-      const username = entry.slice(0, first);
-      const hash = entry.slice(first + 1, last);
-      const projectId = entry.slice(last + 1);
-      if (!hash || !PROJECT_ID_RE.test(projectId)) return null;
-      return { username, hash, projectId };
+      // Neither the username nor the hash contains ':' (the hash uses '$' separators and base64).
+      const parts = entry.split(':');
+      if (parts.length !== 3 && parts.length !== 4) return null;
+      const [username, hash, projectId, roleRaw] = parts;
+      const role = (roleRaw ?? 'viewer') as Role;
+      if (!username || !hash || !PROJECT_ID_RE.test(projectId) || !ROLES.includes(role)) return null;
+      return { username, hash, projectId, role };
     })
     .filter((u): u is DashboardUser => u !== null);
 }
@@ -98,7 +108,10 @@ export async function decideAccess(authorization: string | null, env: Record<str
   const users = parseUsers(env.DASHBOARD_USERS);
   if (users.length === 0) {
     const projectId = env.PROJECT_ID ?? 'project_local';
-    if (env.NODE_ENV !== 'production' || env.DASHBOARD_AUTH === 'off') return { allow: true, projectId };
+    // Local development stays fully open; behind an authenticating proxy the dashboard is
+    // read-only, because it cannot tell who may edit.
+    if (env.NODE_ENV !== 'production') return { allow: true, projectId, role: 'admin' };
+    if (env.DASHBOARD_AUTH === 'off') return { allow: true, projectId, role: 'viewer' };
     return {
       allow: false,
       status: 503,
@@ -111,7 +124,7 @@ export async function decideAccess(authorization: string | null, env: Record<str
   // Verify against a dummy hash when the user is unknown, so timing does not reveal usernames.
   const ok = await verifyPassword(creds.password, user?.hash ?? DUMMY_HASH);
   if (!user || !ok) return { allow: false, status: 401, message: 'Invalid credentials.' };
-  return { allow: true, projectId: user.projectId };
+  return { allow: true, projectId: user.projectId, role: user.role };
 }
 
 const DUMMY_HASH = 'pbkdf2-sha256$210000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';
