@@ -63,6 +63,7 @@ Edit `.env.prod`:
 | `COLLECTOR_TOKEN` | The Bearer token your browser SDK / backend integrations use to authenticate against `/events`. Generate a long random string (e.g. `openssl rand -hex 32`). |
 | `PROJECT_ID` | An identifier for this install/project (any short string). |
 | `WEBHOOK_SECRET_WOOCOMMERCE` (and one `WEBHOOK_SECRET_*` per webhook source you configure) | The shared secret your e-commerce platform sends back on each webhook call, so SignalDoctor can verify it's really your store calling in. See [`docs/ECOMMERCE.md`](./ECOMMERCE.md). |
+| `DASHBOARD_USERS` | Who can log in to the dashboard, as `username:hash:projectId` entries. **Required in production**: without it the dashboard answers `503`. Generate each hash with `node scripts/hash-password.mjs`. See [`docs/MULTI_PROJECT.md`](./MULTI_PROJECT.md). |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Credentials for the internal Postgres database. Pick a strong password — this is not exposed outside the Docker network, but don't leave the example value in place. |
 
 **Never commit `.env.prod`.** It's already covered by `.gitignore`.
@@ -129,6 +130,8 @@ locked down compared to local dev:
   `/health`) over plain HTTP inside the private Docker network. There is no
   route to reach the app services directly, bypassing Caddy, from outside the
   server.
+- **The dashboard requires a login** (`DASHBOARD_USERS`, HTTP Basic over HTTPS).
+  Without configured users it refuses to show any data in production.
 - Webhook payloads are authenticated per-source via the `x-signaldoctor-secret`
   header (or `?secret=` query param) checked against `WEBHOOK_SECRET_*` — an
   unrecognized or missing secret is rejected with `401` before the payload is
@@ -144,6 +147,10 @@ docker compose --env-file .env.prod -f docker-compose.prod.yml up -d --build
 ```
 
 Postgres data persists in the `pgdata` volume across restarts and rebuilds.
+
+New files in `db/init/` run only on an empty database. When an update adds one, apply
+it to your existing database by hand; [`docs/MULTI_PROJECT.md`](./MULTI_PROJECT.md) shows
+the command for `007_multi_project.sql`.
 
 ## Next steps
 

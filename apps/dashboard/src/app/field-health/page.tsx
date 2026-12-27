@@ -1,11 +1,12 @@
 import { listFieldStats, missingRate } from '../../lib/queries.js';
+import { currentProjectId } from '../../lib/tenant.js';
 import { PageHeader } from '../../components/PageHeader.js';
 import { DataTable } from '../../components/DataTable.js';
 
 export const dynamic = 'force-dynamic';
 
 export default async function FieldHealthPage() {
-  const rows = await listFieldStats();
+  const rows = await listFieldStats(await currentProjectId());
   return (
     <>
       <PageHeader title="Field Health" description="Missing-rate per monitored field, per time window. A jump means the tagging broke." />

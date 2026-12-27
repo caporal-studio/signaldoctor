@@ -24,18 +24,20 @@ export function formatIncidentTitle(row: IncidentRow): string {
   return `${tag} ${row.title}`;
 }
 
-export async function listIncidents(): Promise<IncidentRow[]> {
+export async function listIncidents(projectId: string): Promise<IncidentRow[]> {
   const { rows } = await getPool().query(
     `SELECT id, check_name, severity, title, status, last_seen, evidence
-     FROM incidents ORDER BY last_seen DESC LIMIT 100`,
+     FROM incidents WHERE project_id = $1 ORDER BY last_seen DESC LIMIT 100`,
+    [projectId],
   );
   return rows as IncidentRow[];
 }
 
-export async function listEvents(): Promise<EventRow[]> {
+export async function listEvents(projectId: string): Promise<EventRow[]> {
   const { rows } = await getPool().query(
     `SELECT id, event_name, event_type, order_id, received_at, payload
-     FROM events ORDER BY received_at DESC LIMIT 100`,
+     FROM events WHERE project_id = $1 ORDER BY received_at DESC LIMIT 100`,
+    [projectId],
   );
   return rows as EventRow[];
 }
@@ -59,20 +61,22 @@ export function formatReconStatus(status: string): string {
   return RECON_LABELS[status] ?? status;
 }
 
-export async function listReconciliations(): Promise<ReconciliationRow[]> {
+export async function listReconciliations(projectId: string): Promise<ReconciliationRow[]> {
   // order_id is the generic match-key column (0.3); backend/browser_fields are JSONB.
   const { rows } = await getPool().query(
     `SELECT order_id AS match_key, status, backend_fields, browser_fields, first_seen_at
-     FROM reconciliations ORDER BY first_seen_at DESC LIMIT 200`,
+     FROM reconciliations WHERE project_id = $1 ORDER BY first_seen_at DESC LIMIT 200`,
+    [projectId],
   );
   return rows as ReconciliationRow[];
 }
 
-export async function reconciliationSummary(): Promise<{
+export async function reconciliationSummary(projectId: string): Promise<{
   total: number; matched: number; orphan_backend: number; orphan_browser: number; field_mismatch: number;
 }> {
   const { rows } = await getPool().query(
-    `SELECT status, count(*)::int AS n FROM reconciliations GROUP BY status`,
+    `SELECT status, count(*)::int AS n FROM reconciliations WHERE project_id = $1 GROUP BY status`,
+    [projectId],
   );
   const by: Record<string, number> = {};
   let total = 0;
@@ -88,10 +92,11 @@ export async function reconciliationSummary(): Promise<{
 
 export type DiscoveredEventRow = { event_name: string; observed_fields: string[]; count: string; last_seen_at: string };
 
-export async function listDiscoveredEvents(): Promise<DiscoveredEventRow[]> {
+export async function listDiscoveredEvents(projectId: string): Promise<DiscoveredEventRow[]> {
   const { rows } = await getPool().query(
     `SELECT event_name, observed_fields, count, last_seen_at
-     FROM discovered_events ORDER BY count DESC LIMIT 200`,
+     FROM discovered_events WHERE project_id = $1 ORDER BY count DESC LIMIT 200`,
+    [projectId],
   );
   return rows as DiscoveredEventRow[];
 }
@@ -103,30 +108,33 @@ export function missingRate(row: { total: string; missing: string }): number {
   return t === 0 ? 0 : Number(row.missing) / t;
 }
 
-export async function listFieldStats(): Promise<FieldStatRow[]> {
+export async function listFieldStats(projectId: string): Promise<FieldStatRow[]> {
   const { rows } = await getPool().query(
     `SELECT event_name, field, window_start, total, missing
-     FROM field_stats ORDER BY window_start DESC LIMIT 500`,
+     FROM field_stats WHERE project_id = $1 ORDER BY window_start DESC LIMIT 500`,
+    [projectId],
   );
   return rows as FieldStatRow[];
 }
 
 export type HourlyCountRow = { event_name: string; hour_start: string; count: string };
 
-export async function listHourlyCounts(): Promise<HourlyCountRow[]> {
+export async function listHourlyCounts(projectId: string): Promise<HourlyCountRow[]> {
   const { rows } = await getPool().query(
     `SELECT event_name, hour_start, count
-     FROM hourly_event_counts ORDER BY hour_start DESC LIMIT 500`,
+     FROM hourly_event_counts WHERE project_id = $1 ORDER BY hour_start DESC LIMIT 500`,
+    [projectId],
   );
   return rows as HourlyCountRow[];
 }
 
 export type VolumeBaselineRow = { event_name: string; dow: string; hour: string; avg_count: string; sample_count: string };
 
-export async function listVolumeBaseline(): Promise<VolumeBaselineRow[]> {
+export async function listVolumeBaseline(projectId: string): Promise<VolumeBaselineRow[]> {
   const { rows } = await getPool().query(
     `SELECT event_name, dow, hour, avg_count, sample_count
-     FROM volume_baseline ORDER BY event_name, dow, hour`,
+     FROM volume_baseline WHERE project_id = $1 ORDER BY event_name, dow, hour`,
+    [projectId],
   );
   return rows as VolumeBaselineRow[];
 }
@@ -177,10 +185,11 @@ export function annotateHourlyCounts(
 
 export type EventDestinationRow = { event_name: string; destination: string; hour_start: string; count: string };
 
-export async function listEventDestinations(): Promise<EventDestinationRow[]> {
+export async function listEventDestinations(projectId: string): Promise<EventDestinationRow[]> {
   const { rows } = await getPool().query(
     `SELECT event_name, destination, hour_start, count
-     FROM event_destinations ORDER BY hour_start DESC LIMIT 500`,
+     FROM event_destinations WHERE project_id = $1 ORDER BY hour_start DESC LIMIT 500`,
+    [projectId],
   );
   return rows as EventDestinationRow[];
 }

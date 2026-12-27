@@ -1,11 +1,12 @@
 import { listEvents } from '../../lib/queries.js';
+import { currentProjectId } from '../../lib/tenant.js';
 import { PageHeader } from '../../components/PageHeader.js';
 import { DataTable } from '../../components/DataTable.js';
 
 export const dynamic = 'force-dynamic';
 
 export default async function EventsPage() {
-  const events = await listEvents();
+  const events = await listEvents(await currentProjectId());
   return (
     <>
       <PageHeader title="Event Timeline" description="Every event received, newest first." />

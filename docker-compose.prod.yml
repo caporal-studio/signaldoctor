@@ -45,6 +45,9 @@ services:
     restart: unless-stopped
     environment:
       REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      MULTI_PROJECT: ${MULTI_PROJECT:-false}
+      TRACKING_PLAN_DIR: /config/projects
       COLLECTOR_TOKEN: ${COLLECTOR_TOKEN}
       PROJECT_ID: ${PROJECT_ID}
       TRACKING_PLAN_PATH: /config/signaldoctor.yaml
@@ -52,7 +55,9 @@ services:
       PORT: 8080
     volumes:
       - ./signaldoctor.yaml:/config/signaldoctor.yaml:ro
+      - ./projects:/config/projects:ro
     depends_on:
+      postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
     # NOTE: no host `ports:` — reached only through Caddy.
 
@@ -63,9 +68,12 @@ services:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       REDIS_URL: redis://redis:6379
       PROJECT_ID: ${PROJECT_ID}
+      MULTI_PROJECT: ${MULTI_PROJECT:-false}
       TRACKING_PLAN_PATH: /config/signaldoctor.yaml
+      TRACKING_PLAN_DIR: /config/projects
     volumes:
       - ./signaldoctor.yaml:/config/signaldoctor.yaml:ro
+      - ./projects:/config/projects:ro
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -75,6 +83,9 @@ services:
     restart: unless-stopped
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      PROJECT_ID: ${PROJECT_ID}
+      DASHBOARD_USERS: ${DASHBOARD_USERS:-}
+      DASHBOARD_AUTH: ${DASHBOARD_AUTH:-}
     depends_on:
       postgres: { condition: service_healthy }
 

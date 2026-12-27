@@ -6,6 +6,11 @@ import type { VolumeEvalStore } from './volume/evaluate.js';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
+export async function listActiveProjects(): Promise<string[]> {
+  const { rows } = await pool.query(`SELECT id FROM projects WHERE active = true ORDER BY id`);
+  return rows.map((r) => r.id as string);
+}
+
 export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   async insertEvent(job: EventJob): Promise<string> {
     const { rows } = await pool.query(

@@ -1,0 +1,86 @@
+# Multi-project mode and dashboard login
+
+SignalDoctor can serve many stores (projects) from one installation. This is part of the
+MIT core: an agency hosting several clients, or anyone running SignalDoctor for more than
+one site, gets the same features as a single-store install.
+
+Single-project mode (the default) keeps working exactly as before: one `COLLECTOR_TOKEN`,
+one `PROJECT_ID`, one `signaldoctor.yaml`.
+
+## Dashboard login (both modes)
+
+The dashboard requires a login in production. Users are set in `DASHBOARD_USERS` as
+comma-separated `username:hash:projectId` entries. Each user sees only their own project.
+
+```bash
+node scripts/hash-password.mjs 'a long password'
+# -> pbkdf2-sha256$210000$...$...
+```
+
+```env
+DASHBOARD_USERS=ana:pbkdf2-sha256$210000$...$...:project_local
+```
+
+In Docker Compose `.env` files, write each `$` in the hash as `$$`, or Compose will try to
+expand it as a variable.
+
+- Without `DASHBOARD_USERS`, a production dashboard answers `503` and shows nothing.
+- `DASHBOARD_AUTH=off` turns the login off. Use it only when a proxy in front of the
+  dashboard already authenticates every request.
+- Outside production (local development) the dashboard stays open, scoped to `PROJECT_ID`.
+
+The login is HTTP Basic over the HTTPS that Caddy already provides.
+
+## Turning on multi-project mode
+
+1. Apply `db/init/007_multi_project.sql`. New installs get it automatically. Existing
+   databases do not, because Postgres only runs `db/init` on an empty volume:
+
+   ```bash
+   docker compose --env-file .env.prod -f docker-compose.prod.yml exec -T postgres \
+     psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" < db/init/007_multi_project.sql
+   ```
+
+2. Set `MULTI_PROJECT=true` for the collector and the worker. The collector then needs
+   `DATABASE_URL` too (the production compose file passes it).
+
+3. Create each project:
+
+   ```bash
+   node scripts/new-project.mjs loja_a "Loja A" woocommerce
+   ```
+
+   It prints the ingestion token and one webhook secret per source **once**, plus SQL that
+   stores only their SHA-256 hashes. Run the SQL against the database and keep the token
+   and secrets somewhere safe; they cannot be recovered from the database.
+
+4. Give each project its own tracking plan in `TRACKING_PLAN_DIR/<projectId>.yaml`.
+   A project without its own file uses the shared `signaldoctor.yaml`.
+
+5. Add a dashboard user for the project in `DASHBOARD_USERS`.
+
+## What changes for each store
+
+| | Single-project | Multi-project |
+|---|---|---|
+| Browser SDK / backend `/events` | `Authorization: Bearer <COLLECTOR_TOKEN>` | `Authorization: Bearer <project token>` |
+| Order webhook URL | `/ingest/webhook/<source>` | `/ingest/<projectId>/webhook/<source>` |
+| Webhook secret | `WEBHOOK_SECRET_*` env var | per project, stored hashed |
+| Tracking plan | `signaldoctor.yaml` | `TRACKING_PLAN_DIR/<projectId>.yaml` (or the shared file) |
+
+The webhook secret is accepted in the `x-signaldoctor-secret` header or, for platforms
+that cannot set custom headers, as `?secret=`. A secret only works on its own project's URL.
+
+## Isolation guarantees and how they are tested
+
+- The collector resolves a project only from the hash of its token; a token or webhook
+  secret of one project is rejected on another (`apps/collector/src/multi-project.test.ts`).
+- The worker runs sweeps, evaluations and retention once per active project, and one
+  project's failure does not stop the others (`apps/worker/src/projects.test.ts`).
+- Every dashboard query is filtered by the logged-in user's project; a test fails if a new
+  query is added without that filter (`apps/dashboard/src/lib/queries.scope.test.ts`).
+- The middleware always overwrites the project header, so a client cannot pick a project by
+  sending it (`apps/dashboard/src/middleware.ts`).
+
+Not yet included: Postgres row-level security as a second layer, per-user roles, and
+self-service project creation.

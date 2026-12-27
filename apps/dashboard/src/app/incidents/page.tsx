@@ -1,4 +1,5 @@
 import { listIncidents, formatIncidentTitle } from '../../lib/queries.js';
+import { currentProjectId } from '../../lib/tenant.js';
 import { PageHeader } from '../../components/PageHeader.js';
 import { Card } from '../../components/Card.js';
 import { StatusPill } from '../../components/StatusPill.js';
@@ -7,7 +8,7 @@ import { pillKindForSeverity } from '../../lib/pill.js';
 export const dynamic = 'force-dynamic';
 
 export default async function IncidentsPage() {
-  const incidents = await listIncidents();
+  const incidents = await listIncidents(await currentProjectId());
   return (
     <>
       <PageHeader title="Incident Inbox" description="Every detected break, with its evidence and severity." />

@@ -74,6 +74,8 @@ observed (an absent destination is not, by itself, a failure — it could be adb
   HTTPS.
 - [`docs/ECOMMERCE.md`](./docs/ECOMMERCE.md) — connect any e-commerce
   platform's order webhook (the agnostic integration guide).
+- [`docs/MULTI_PROJECT.md`](./docs/MULTI_PROJECT.md) — dashboard login and serving
+  many stores from one install.
 
 ## Tracking plan: make SignalDoctor agnostic to your events
 
@@ -212,8 +214,9 @@ Browser SDK / curl / e-commerce webhook → Collector (Fastify) → Redis queue 
   evolving volume baseline~~ — done, see "How it detects breakage" above.
 - ~~**Per-destination visibility (v1)** — observe which analytics tools each event reached~~
   — done, see "Per-destination visibility" above.
+- ~~**Multi-project + dashboard login**~~ — done, see [`docs/MULTI_PROJECT.md`](./docs/MULTI_PROJECT.md).
 - **Next** — expected-destinations + `destination_missing` alert; tracking-plan editing UI
-  (no more hand-edited YAML + restart); multi-project support; robust auth; Slack alerts.
+  (no more hand-edited YAML + restart); Postgres row-level security; roles; Slack alerts.
 - **1.0** — plugin system, community check library, cloud, RBAC.
 
 ## License

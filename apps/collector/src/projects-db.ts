@@ -1,0 +1,28 @@
+import pg from 'pg';
+import type { TokenHashLookup, WebhookSecretLookup } from './tenancy.js';
+
+let pool: pg.Pool | undefined;
+
+function getPool(): pg.Pool {
+  if (!pool) pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+  return pool;
+}
+
+export const lookupProjectByTokenHash: TokenHashLookup = async (tokenHash) => {
+  const { rows } = await getPool().query(
+    `SELECT id FROM projects WHERE token_hash = $1 AND active = true`,
+    [tokenHash],
+  );
+  return rows[0]?.id ?? null;
+};
+
+export const lookupWebhookSecretHash: WebhookSecretLookup = async (projectId, source) => {
+  const { rows } = await getPool().query(
+    `SELECT s.secret_hash
+     FROM project_webhook_secrets s
+     JOIN projects p ON p.id = s.project_id
+     WHERE s.project_id = $1 AND s.source = $2 AND p.active = true`,
+    [projectId, source],
+  );
+  return rows[0]?.secret_hash ?? null;
+};

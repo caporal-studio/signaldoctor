@@ -1,16 +1,17 @@
 import type { FastifyInstance } from 'fastify';
 import { validateEvent } from '@signaldoctor/schema';
-import { resolveProject } from '../auth.js';
+import { legacyResolver, type ProjectResolver } from '../tenancy.js';
 import type { EventJob } from '../queue.js';
 
 export function registerEventsRoute(
   app: FastifyInstance,
   enqueue: (job: EventJob) => Promise<void>,
+  resolve: ProjectResolver = legacyResolver(),
 ): void {
   app.post('/events', async (req, reply) => {
     const auth = req.headers.authorization;
     const token = auth?.startsWith('Bearer ') ? auth.slice(7) : auth;
-    const projectId = resolveProject(token);
+    const projectId = await resolve(token);
     if (!projectId) return reply.code(401).send({ error: 'invalid token' });
 
     const result = validateEvent(req.body);

@@ -1,4 +1,5 @@
 import { listHourlyCounts, listVolumeBaseline, annotateHourlyCounts } from '../../lib/queries.js';
+import { currentProjectId } from '../../lib/tenant.js';
 import { PageHeader } from '../../components/PageHeader.js';
 import { DataTable } from '../../components/DataTable.js';
 import { StatusPill } from '../../components/StatusPill.js';
@@ -6,7 +7,8 @@ import { StatusPill } from '../../components/StatusPill.js';
 export const dynamic = 'force-dynamic';
 
 export default async function VolumePage() {
-  const [counts, baseline] = await Promise.all([listHourlyCounts(), listVolumeBaseline()]);
+  const projectId = await currentProjectId();
+  const [counts, baseline] = await Promise.all([listHourlyCounts(projectId), listVolumeBaseline(projectId)]);
   const rows = annotateHourlyCounts(counts, baseline);
   const pill = (s: 'drop' | 'ok' | 'learning') =>
     s === 'drop' ? <StatusPill kind="critical">Drop</StatusPill> : s === 'learning' ? <StatusPill kind="info">Learning</StatusPill> : <StatusPill kind="ok">OK</StatusPill>;

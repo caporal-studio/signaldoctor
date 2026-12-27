@@ -25,6 +25,9 @@ export function resolveProject(token: string | undefined): string | null {
 // Outside production this is a no-op so local dev works with the dev token.
 export function assertSecureAuthConfig(): void {
   if (process.env.NODE_ENV !== 'production') return;
+  // Multi-project mode authenticates against hashed per-project tokens in the database,
+  // so the single static token is not used.
+  if (process.env.MULTI_PROJECT === 'true') return;
   const token = process.env.COLLECTOR_TOKEN;
   if (!token) {
     throw new Error(

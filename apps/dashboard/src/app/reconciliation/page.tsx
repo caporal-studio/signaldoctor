@@ -1,4 +1,5 @@
 import { listReconciliations, reconciliationSummary, formatReconStatus } from '../../lib/queries.js';
+import { currentProjectId } from '../../lib/tenant.js';
 import { PageHeader } from '../../components/PageHeader.js';
 import { DataTable } from '../../components/DataTable.js';
 import { StatCards } from '../../components/StatCards.js';
@@ -8,7 +9,8 @@ import { pillKindForReconStatus } from '../../lib/pill.js';
 export const dynamic = 'force-dynamic';
 
 export default async function ReconciliationPage() {
-  const [rows, summary] = await Promise.all([listReconciliations(), reconciliationSummary()]);
+  const projectId = await currentProjectId();
+  const [rows, summary] = await Promise.all([listReconciliations(projectId), reconciliationSummary(projectId)]);
   return (
     <>
       <PageHeader title="Reconciliation" description="Backend orders matched against browser events, one by one." />
