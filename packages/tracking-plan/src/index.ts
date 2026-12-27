@@ -31,10 +31,30 @@ const eventSpecSchema = z.object({
   window_minutes: z.number().int().positive().default(15),
 });
 
+// How a webhook proves it came from the store. Without `signature`, the shared secret must
+// arrive in the x-signaldoctor-secret header (or ?secret= only with allow_query_secret: true,
+// since URLs end up in logs). With `signature`, the platform's HMAC of the raw body is checked
+// instead (WooCommerce: x-wc-webhook-signature, base64; Shopify: x-shopify-hmac-sha256, base64).
+const signatureSchema = z.object({
+  header: z.string().min(1).transform((h) => h.toLowerCase()),
+  algorithm: z.literal('hmac-sha256').default('hmac-sha256'),
+  encoding: z.enum(['base64', 'hex']).default('base64'),
+});
+
+// Only payloads whose field at `path` is one of `in` become events (e.g. paid order statuses);
+// others are acknowledged with 200 and dropped, so the platform does not retry them.
+const acceptWhenSchema = z.object({
+  path: z.string().min(1),
+  in: z.array(z.string()).min(1),
+});
+
 const webhookSpecSchema = z.object({
   secret_env: z.string().min(1),
   event_name: z.string().min(1),
   map: z.record(z.string(), z.string()).default({}),
+  signature: signatureSchema.optional(),
+  accept_when: acceptWhenSchema.optional(),
+  allow_query_secret: z.boolean().default(false),
 });
 
 const trackingPlanSchema = z.object({
@@ -48,7 +68,16 @@ export type ReconcileSpec = { match_key: string; web_originated: boolean; compar
 export type MonitorField = { field: string; max_missing_rate: number };
 export type MonitorVolume = { min_samples: number; drop_threshold: number };
 export type EventSpec = { required?: string[]; reconcile?: ReconcileSpec; monitor_fields?: MonitorField[]; monitor_volume?: MonitorVolume; window_minutes: number };
-export type WebhookSpec = { secret_env: string; event_name: string; map: Record<string, string> };
+export type WebhookSignature = { header: string; algorithm: 'hmac-sha256'; encoding: 'base64' | 'hex' };
+export type WebhookAcceptWhen = { path: string; in: string[] };
+export type WebhookSpec = {
+  secret_env: string;
+  event_name: string;
+  map: Record<string, string>;
+  signature?: WebhookSignature;
+  accept_when?: WebhookAcceptWhen;
+  allow_query_secret?: boolean;
+};
 export type TrackingPlan = { events: Record<string, EventSpec>; webhooks: Record<string, WebhookSpec> };
 
 export const EMPTY_PLAN: TrackingPlan = { events: {}, webhooks: {} };

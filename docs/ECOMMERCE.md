@@ -57,13 +57,18 @@ x-signaldoctor-secret: <your secret>
 - `<source>` is a short name you choose (e.g. `woocommerce`, `shopify`,
   `nuvemshop`) — it identifies which entry in your `webhooks:` map to use.
 - `<your secret>` is a random string only your store and your SignalDoctor
-  install know, so nobody else can post fake orders to your endpoint. If your
-  platform can't send custom headers, most webhook implementations also
-  accept the secret as a query parameter: `?secret=<your secret>`.
+  install know, so nobody else can post fake orders to your endpoint.
+- **Platforms that sign their webhooks** (WooCommerce, Shopify) don't send the
+  secret at all: they send an HMAC of the body. Declare `signature:` for that
+  source (below) and SignalDoctor checks the signature instead of the header.
+- **Query-string secrets** (`?secret=<your secret>`) are refused by default,
+  because URLs are written to access logs. If your platform can neither set a
+  header nor sign, opt in per source with `allow_query_secret: true`.
 
 The endpoint responds `202 Accepted` once the payload is validated and
-queued, or `401` if the secret doesn't match, or `422` if the mapped fields
-don't form a valid event (see below).
+queued, `200` with `{"status":"ignored"}` when `accept_when` filters the order
+out (so the platform doesn't retry), `401` if the secret or signature doesn't
+match, or `422` if the mapped fields don't form a valid event (see below).
 
 ### Declare the mapping in `signaldoctor.yaml`
 
@@ -94,7 +99,17 @@ webhooks:
 - `map` pairs each canonical field (`order_id`, `value`, `currency`, `email`,
   …) with a **dotted path** into the incoming JSON body. `"billing.email"`
   means "look at `payload.billing.email`." Only fields present in the payload
-  at that path get copied; everything else is left out.
+  at that path get copied; everything else is left out. `order_id` and
+  `currency` are converted to text and a plain decimal `value` (`"100.00"`) to a
+  number, because platforms such as WooCommerce send them that way; anything
+  else (`"1.234,56"`) is refused with `422` rather than guessed.
+- `signature` (optional) checks the platform's HMAC-SHA256 of the raw body:
+  `header` is where the platform puts it, `encoding` is `base64` (WooCommerce
+  `x-wc-webhook-signature`, Shopify `x-shopify-hmac-sha256`) or `hex`. Paste the
+  same secret into the platform's webhook "Secret" field.
+- `accept_when` (optional) keeps only payloads whose field at `path` is one of
+  `in`, e.g. paid WooCommerce statuses `[processing, completed]`. Repeated
+  deliveries for the same order with a new status are not raised as duplicates.
 
 This same YAML file also holds your `events:` tracking plan (see the root
 `signaldoctor.example.yaml` and [`docs/INSTALL.md`](./INSTALL.md)) — the

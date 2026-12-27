@@ -31,7 +31,8 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
 
   async findRecentByOrderId(projectId, orderId, excludeEventId, match) {
     const { rows } = await pool.query(
-      `SELECT order_id, received_at, event_name, COALESCE(payload->>'source', 'browser') AS source
+      `SELECT order_id, received_at, event_name, COALESCE(payload->>'source', 'browser') AS source,
+              payload->>'status' AS status
        FROM events
        WHERE project_id = $1 AND order_id = $2 AND id <> $3
          AND event_name = $4 AND COALESCE(payload->>'source', 'browser') = $5
@@ -44,6 +45,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
       received_at: new Date(rows[0].received_at).toISOString(),
       event_name: rows[0].event_name,
       source: rows[0].source,
+      status: rows[0].status ?? undefined,
     };
   },
 

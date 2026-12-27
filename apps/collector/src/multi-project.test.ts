@@ -40,7 +40,7 @@ const app = () => buildServer({
     resolve: lookupResolver(async (h) => tokenOwners[h] ?? null),
     resolveBackend: lookupResolver(async (h) => backendOwners[h] ?? null),
     planFor: () => plan,
-    secretHashFor: async (p, s) => secretHashes[`${p}|${s}`] ?? null,
+    secretFor: async (p, s) => (secretHashes[`${p}|${s}`] ? { secretHash: secretHashes[`${p}|${s}`] } : null),
   },
 });
 
@@ -104,10 +104,25 @@ describe('multi-project webhooks', () => {
     });
     expect(res.statusCode).toBe(404);
   });
-  it('still accepts the secret as a query parameter for platforms without custom headers', async () => {
+  it('refuses the secret in the query string unless the plan opts in (URLs end up in logs)', async () => {
     const res = await app().inject({
       method: 'POST', url: '/ingest/project_a/webhook/woocommerce?secret=secret-a', payload: wooPayload,
     });
+    expect(res.statusCode).toBe(401);
+    expect(enqueued).toHaveLength(0);
+  });
+  it('accepts the query-string secret when the plan sets allow_query_secret', async () => {
+    const optIn: TrackingPlan = { ...plan, webhooks: { woocommerce: { ...plan.webhooks.woocommerce, allow_query_secret: true } } };
+    const server = buildServer({
+      enqueue: async (j) => { enqueued.push(j); },
+      multi: {
+        resolve: lookupResolver(async (h) => tokenOwners[h] ?? null),
+        resolveBackend: lookupResolver(async () => null),
+        planFor: () => optIn,
+        secretFor: async (p, s) => (secretHashes[`${p}|${s}`] ? { secretHash: secretHashes[`${p}|${s}`] } : null),
+      },
+    });
+    const res = await server.inject({ method: 'POST', url: '/ingest/project_a/webhook/woocommerce?secret=secret-a', payload: wooPayload });
     expect(res.statusCode).toBe(202);
     expect(enqueued[0].projectId).toBe('project_a');
   });

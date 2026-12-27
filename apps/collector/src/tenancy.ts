@@ -7,8 +7,10 @@ export type ProjectResolver = (token: string | undefined) => Promise<string | nu
 // Looks up the project that owns a token hash (multi-project mode).
 export type TokenHashLookup = (tokenHash: string) => Promise<string | null>;
 
-// Returns the stored secret hash for a project's webhook source, or null if none.
-export type WebhookSecretLookup = (projectId: string, source: string) => Promise<string | null>;
+// A project's stored webhook credential for one source: a SHA-256 hash for shared secrets,
+// and/or an AES-GCM ciphertext for secrets that sign payloads (HMAC needs the secret itself).
+export type StoredWebhookSecret = { secretHash?: string | null; secretEncrypted?: string | null };
+export type WebhookSecretLookup = (projectId: string, source: string) => Promise<StoredWebhookSecret | null>;
 
 const DEV_TOKEN = 'local-dev-token';
 const DEV_BACKEND_TOKEN = 'local-dev-backend-token';

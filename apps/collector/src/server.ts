@@ -11,7 +11,7 @@ export type MultiProjectOptions = {
   resolve: ProjectResolver;
   resolveBackend: ProjectResolver;
   planFor: (projectId: string) => TrackingPlan;
-  secretHashFor: WebhookSecretLookup;
+  secretFor: WebhookSecretLookup;
 };
 
 export function buildServer(opts: {
@@ -21,10 +21,26 @@ export function buildServer(opts: {
   multi?: MultiProjectOptions;
 }): FastifyInstance {
   const app = Fastify({ logger: false });
+  // Keep the exact request bytes for webhook HMAC checks (signatures cover the raw body).
+  app.addContentTypeParser('application/json', { parseAs: 'string' }, (req, body, done) => {
+    (req as typeof req & { rawBody?: string }).rawBody = body as string;
+    if ((body as string).length === 0) return done(null, undefined);
+    try {
+      done(null, JSON.parse(body as string));
+    } catch {
+      const err = new Error('invalid JSON body') as Error & { statusCode: number };
+      err.statusCode = 400;
+      done(err, undefined);
+    }
+  });
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (req, body, done) => {
+    (req as typeof req & { rawBody?: string }).rawBody = body as string;
+    done(null, Object.fromEntries(new URLSearchParams(body as string)));
+  });
   app.get('/health', async () => ({ ok: true }));
   if (opts.multi) {
     registerEventsRoute(app, opts.enqueue, opts.multi.resolve, opts.multi.resolveBackend);
-    registerProjectWebhookRoute(app, opts.multi.planFor, opts.multi.secretHashFor, opts.enqueue);
+    registerProjectWebhookRoute(app, opts.multi.planFor, opts.multi.secretFor, opts.enqueue);
     return app;
   }
   registerEventsRoute(app, opts.enqueue);
@@ -43,7 +59,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       resolve: lookupResolver(db.lookupProjectByTokenHash),
       resolveBackend: lookupResolver(db.lookupProjectByBackendTokenHash),
       planFor: createPlanLoader(plan),
-      secretHashFor: db.lookupWebhookSecretHash,
+      secretFor: db.lookupWebhookSecret,
     };
   }
   const app = buildServer({

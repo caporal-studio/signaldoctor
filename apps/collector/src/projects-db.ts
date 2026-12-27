@@ -24,13 +24,14 @@ export const lookupProjectByBackendTokenHash: TokenHashLookup = async (tokenHash
   return rows[0]?.id ?? null;
 };
 
-export const lookupWebhookSecretHash: WebhookSecretLookup = async (projectId, source) => {
+export const lookupWebhookSecret: WebhookSecretLookup = async (projectId, source) => {
   const { rows } = await getPool().query(
-    `SELECT s.secret_hash
+    `SELECT s.secret_hash, s.secret_encrypted
      FROM project_webhook_secrets s
      JOIN projects p ON p.id = s.project_id
      WHERE s.project_id = $1 AND s.source = $2 AND p.active = true`,
     [projectId, source],
   );
-  return rows[0]?.secret_hash ?? null;
+  if (!rows[0]) return null;
+  return { secretHash: rows[0].secret_hash, secretEncrypted: rows[0].secret_encrypted };
 };

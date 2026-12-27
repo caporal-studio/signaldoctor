@@ -29,8 +29,17 @@ webhooks:
   woocommerce:
     secret_env: WEBHOOK_SECRET_WOOCOMMERCE
     event_name: purchase_completed
+    # WooCommerce signs every delivery: paste the same secret into the webhook's "Secret" field.
+    signature:
+      header: x-wc-webhook-signature
+      encoding: base64
+    # Only paid orders become conversions; pending/cancelled/refunded are acknowledged and dropped.
+    accept_when:
+      path: status
+      in: [processing, completed]
     map:
       order_id: "id"
       value: "total"
       currency: "currency"
+      status: "status"
       email: "billing.email"

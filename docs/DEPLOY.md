@@ -133,10 +133,12 @@ locked down compared to local dev:
   server.
 - **The dashboard requires a login** (`DASHBOARD_USERS`, HTTP Basic over HTTPS).
   Without configured users it refuses to show any data in production.
-- Webhook payloads are authenticated per-source via the `x-signaldoctor-secret`
-  header (or `?secret=` query param) checked against `WEBHOOK_SECRET_*` — an
-  unrecognized or missing secret is rejected with `401` before the payload is
-  ever parsed into an event.
+- Webhook payloads are authenticated per-source: by the platform's HMAC
+  signature when the source declares `signature:` (WooCommerce, Shopify), or by
+  the `x-signaldoctor-secret` header checked against `WEBHOOK_SECRET_*`. A
+  `?secret=` query parameter is refused unless the source opts in with
+  `allow_query_secret: true`. A wrong or missing secret gets `401` before the
+  payload becomes an event.
 
 ## Updating
 

@@ -69,8 +69,16 @@ The login is HTTP Basic over the HTTPS that Caddy already provides.
 | Webhook secret | `WEBHOOK_SECRET_*` env var | per project, stored hashed |
 | Tracking plan | `signaldoctor.yaml` | `TRACKING_PLAN_DIR/<projectId>.yaml` (or the shared file) |
 
-The webhook secret is accepted in the `x-signaldoctor-secret` header or, for platforms
-that cannot set custom headers, as `?secret=`. A secret only works on its own project's URL.
+Webhook secrets follow the same rules as single-project mode (signature, header, or
+`?secret=` only with `allow_query_secret: true`) and only work on their own project's URL.
+Shared secrets are stored as SHA-256 hashes. Secrets of signing platforms (WooCommerce,
+Shopify) can't be checked from a hash, so they are stored AES-256-GCM encrypted under
+`WEBHOOK_SECRETS_KEY` (32 random bytes, base64: `openssl rand -base64 32`), which the
+collector needs in its environment. Create such a source with `woocommerce:hmac`:
+
+```bash
+WEBHOOK_SECRETS_KEY=... node scripts/new-project.mjs loja_a "Loja A" woocommerce:hmac
+```
 
 ## Isolation guarantees and how they are tested
 

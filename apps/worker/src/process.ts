@@ -20,7 +20,7 @@ export type IncidentRow = {
   evidence: Record<string, unknown>;
 };
 
-export type PriorEvent = { order_id: string; received_at: string; event_name?: string; source?: string };
+export type PriorEvent = { order_id: string; received_at: string; event_name?: string; source?: string; status?: string };
 
 export type Store = {
   insertEvent(job: EventJob): Promise<string>;

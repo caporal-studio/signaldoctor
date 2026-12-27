@@ -55,6 +55,14 @@ describe('checkDuplicateEvent', () => {
     expect(checkDuplicateEvent('2026-07-07T10:00:00.500Z', evt, prior)?.checkName).toBe('duplicate_event');
   });
 
+  it('does not flag a store webhook that fires again for a status transition', () => {
+    const prior = { order_id: 'o1', received_at: '2026-07-07T10:00:00.100Z', event_name: 'purchase_completed', source: 'backend', status: 'processing' };
+    const completed = { ...evt, source: 'backend' as const, status: 'completed' } as CanonicalEvent;
+    expect(checkDuplicateEvent('2026-07-07T10:00:00.500Z', completed, prior)).toBeNull();
+    const sameStatus = { ...evt, source: 'backend' as const, status: 'processing' } as CanonicalEvent;
+    expect(checkDuplicateEvent('2026-07-07T10:00:00.500Z', sameStatus, prior)?.checkName).toBe('duplicate_event');
+  });
+
   it('returns null when event has no order_id', () => {
     const noOrder = { ...evt, order_id: undefined };
     expect(checkDuplicateEvent('2026-07-07T10:00:00.500Z', noOrder, null)).toBeNull();
