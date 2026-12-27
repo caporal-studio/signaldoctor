@@ -7,11 +7,24 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "scripts": {
-    "build": "tsup src/index.ts --format esm,iife --global-name SignalDoctorSDK --dts",
+    "build": "tsup src/index.ts --format esm,iife --global-name SignalDoctorSDK --dts && tsup src/loader.ts --format iife --minify --out-dir dist --no-clean",
     "test": "vitest run",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit"
   },
-  "dependencies": { "@signaldoctor/schema": "workspace:*" },
-  "devDependencies": { "tsup": "^8.3.0", "typescript": "^5.7.0", "vitest": "^2.1.0" }
+  "dependencies": {
+    "@signaldoctor/schema": "workspace:*"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.0",
+    "typescript": "^5.7.0",
+    "vitest": "^2.1.0"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./loader": "./dist/loader.global.js"
+  }
 }

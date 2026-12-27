@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { decideAccess, PROJECT_HEADER, ROLE_HEADER } from './lib/auth.js';
+import { decideAccess, PROJECT_HEADER, ROLE_HEADER, USER_HEADER } from './lib/auth.js';
 
 export async function middleware(req: NextRequest) {
   const decision = await decideAccess(req.headers.get('authorization'), {
@@ -17,6 +17,7 @@ export async function middleware(req: NextRequest) {
   const forwarded = new Headers(req.headers);
   forwarded.set(PROJECT_HEADER, decision.projectId);
   forwarded.set(ROLE_HEADER, decision.role);
+  forwarded.set(USER_HEADER, decision.username ?? 'local');
   return NextResponse.next({ request: { headers: forwarded } });
 }
 

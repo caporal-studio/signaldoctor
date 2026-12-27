@@ -32,6 +32,9 @@ importers:
 
   apps/collector:
     dependencies:
+      '@signaldoctor/browser':
+        specifier: workspace:*
+        version: link:../../packages/sdk-browser
       '@signaldoctor/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -75,6 +78,9 @@ importers:
 
   apps/dashboard:
     dependencies:
+      '@signaldoctor/tracking-plan':
+        specifier: workspace:*
+        version: link:../../packages/tracking-plan
       next:
         specifier: ^15.1.0
         version: 15.5.20(react-dom@19.2.7(react@19.2.7))(react@19.2.7)

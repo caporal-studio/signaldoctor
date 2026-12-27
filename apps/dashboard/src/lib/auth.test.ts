@@ -37,8 +37,8 @@ describe('decideAccess', () => {
       DASHBOARD_USERS: `ana:${await hashPassword('pa', 10_000)}:project_a,bob:${await hashPassword('pb', 10_000)}:project_b:admin`,
       NODE_ENV: 'production',
     };
-    expect(await decideAccess(basic('ana', 'pa'), env)).toEqual({ allow: true, projectId: 'project_a', role: 'viewer' });
-    expect(await decideAccess(basic('bob', 'pb'), env)).toEqual({ allow: true, projectId: 'project_b', role: 'admin' });
+    expect(await decideAccess(basic("ana", "pa"), env)).toEqual({ allow: true, projectId: "project_a", role: "viewer", username: "ana" });
+    expect(await decideAccess(basic("bob", "pb"), env)).toEqual({ allow: true, projectId: "project_b", role: "admin", username: "bob" });
   });
   it('rejects a wrong password, an unknown user and a missing header', async () => {
     const env = { DASHBOARD_USERS: `ana:${await hashPassword('pa', 10_000)}:project_a` };

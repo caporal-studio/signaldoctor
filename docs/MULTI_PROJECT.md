@@ -112,7 +112,7 @@ query's own `WHERE` were wrong. Without that setting no rows are visible.
 RLS does not apply to superusers, and the Docker image's `POSTGRES_USER` is one. So the apps
 must connect as the non-privileged `signaldoctor_app` role:
 
-- **New volume:** set `SIGNALDOCTOR_APP_PASSWORD` in `.env.prod`; `db/init/009_app_role.sh`
+- **New volume:** set `SIGNALDOCTOR_APP_PASSWORD` in `.env.prod`; `db/init/099_app_role.sh`
   creates the role on first start.
 - **Existing database:** apply `007` and `008` as shown above, then
   `psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v app_password="$SIGNALDOCTOR_APP_PASSWORD" -f db/init/roles/app_role.sql`.

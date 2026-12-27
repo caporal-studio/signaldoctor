@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@signaldoctor/browser": "workspace:*",
     "@signaldoctor/schema": "workspace:*",
     "@signaldoctor/tracking-plan": "workspace:*",
     "bullmq": "^5.34.0",

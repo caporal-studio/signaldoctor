@@ -1,11 +1,12 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { registerEventsRoute } from './routes/events.js';
+import { registerBrowserRoutes } from './routes/browser.js';
 import { registerWebhookRoute, registerProjectWebhookRoute } from './routes/webhook.js';
 import { enqueueEvent, type EventJob } from './queue.js';
 import { loadPlan, createPlanLoader } from './plan.js';
 import { assertSecureAuthConfig } from './auth.js';
 import { isMultiProject, lookupResolver, type ProjectResolver, type WebhookSecretLookup } from './tenancy.js';
-import type { TrackingPlan } from '@signaldoctor/tracking-plan';
+import { createLivePlans, type TrackingPlan } from '@signaldoctor/tracking-plan';
 
 export type MultiProjectOptions = {
   resolve: ProjectResolver;
@@ -16,9 +17,10 @@ export type MultiProjectOptions = {
 
 export function buildServer(opts: {
   enqueue: (job: EventJob) => Promise<void>;
-  plan?: TrackingPlan;
+  plan?: TrackingPlan | (() => TrackingPlan);
   projectId?: string;
   multi?: MultiProjectOptions;
+  sdkSource?: string | null;
 }): FastifyInstance {
   const app = Fastify({ logger: false });
   // Keep the exact request bytes for webhook HMAC checks (signatures cover the raw body).
@@ -38,6 +40,7 @@ export function buildServer(opts: {
     done(null, Object.fromEntries(new URLSearchParams(body as string)));
   });
   app.get('/health', async () => ({ ok: true }));
+  registerBrowserRoutes(app, opts.sdkSource);
   if (opts.multi) {
     registerEventsRoute(app, opts.enqueue, opts.multi.resolve, opts.multi.resolveBackend);
     registerProjectWebhookRoute(app, opts.multi.planFor, opts.multi.secretFor, opts.enqueue);
@@ -52,22 +55,32 @@ export function buildServer(opts: {
 if (import.meta.url === `file://${process.argv[1]}`) {
   assertSecureAuthConfig(); // refuse to boot on an insecure token in production
   const plan = loadPlan();
+  const projectId = process.env.PROJECT_ID ?? 'project_local';
   let multi: MultiProjectOptions | undefined;
+  let singlePlan: TrackingPlan | (() => TrackingPlan) = plan;
+  // With a database, plans edited in the dashboard replace the file plan within PLAN_REFRESH_MS.
+  const db = process.env.DATABASE_URL ? await import('./projects-db.js') : undefined;
+  const live = db
+    ? createLivePlans({
+        fromFiles: createPlanLoader(plan),
+        listProjects: isMultiProject() ? db.listActiveProjectIds : async () => [projectId],
+        fetchYaml: db.fetchStoredPlan,
+        intervalMs: Number(process.env.PLAN_REFRESH_MS ?? 15_000),
+      })
+    : undefined;
+  await live?.refresh();
   if (isMultiProject()) {
-    const db = await import('./projects-db.js');
+    if (!db || !live) throw new Error('MULTI_PROJECT=true needs DATABASE_URL');
     multi = {
       resolve: lookupResolver(db.lookupProjectByTokenHash),
       resolveBackend: lookupResolver(db.lookupProjectByBackendTokenHash),
-      planFor: createPlanLoader(plan),
+      planFor: live.planFor,
       secretFor: db.lookupWebhookSecret,
     };
+  } else if (live) {
+    singlePlan = () => live.planFor(projectId);
   }
-  const app = buildServer({
-    enqueue: enqueueEvent,
-    plan,
-    projectId: process.env.PROJECT_ID ?? 'project_local',
-    multi,
-  });
+  const app = buildServer({ enqueue: enqueueEvent, plan: singlePlan, projectId, multi });
   const port = Number(process.env.PORT ?? 8080);
   app.listen({ port, host: '0.0.0.0' }).then(() => {
     console.log(`collector listening on :${port} (${multi ? 'multi-project' : 'single-project'} mode)`);

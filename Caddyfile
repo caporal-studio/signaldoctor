@@ -10,6 +10,9 @@
 	handle /ingest/* {
 		reverse_proxy collector:8080
 	}
+	handle /sdk.js {
+		reverse_proxy collector:8080
+	}
 	handle /health {
 		reverse_proxy collector:8080
 	}

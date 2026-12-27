@@ -55,6 +55,11 @@ export async function listActiveProjects(): Promise<string[]> {
   return rows.map((r) => r.id as string);
 }
 
+export async function fetchStoredPlan(projectId: string): Promise<string | null> {
+  const { rows } = await scoped(projectId, `SELECT yaml FROM project_plans WHERE project_id = $1`, [projectId]);
+  return rows[0]?.yaml ?? null;
+}
+
 export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   async insertEvent(job: EventJob): Promise<string> {
     const { rows } = await scoped(job.projectId, 

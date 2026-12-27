@@ -1,4 +1,5 @@
 #!/bin/sh
+# Runs last (099) so every table already exists when the grants run.
 # Creates the non-privileged application role on a fresh Docker volume when
 # SIGNALDOCTOR_APP_PASSWORD is set (see db/init/roles/app_role.sql). Without it, nothing happens.
 set -e

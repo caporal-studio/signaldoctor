@@ -7,6 +7,7 @@
 
 export const PROJECT_HEADER = 'x-sd-project';
 export const ROLE_HEADER = 'x-sd-role';
+export const USER_HEADER = 'x-sd-user';
 
 export const ROLES = ['viewer', 'editor', 'admin'] as const;
 export type Role = (typeof ROLES)[number];
@@ -21,7 +22,7 @@ export type DashboardUser = { username: string; hash: string; projectId: string;
 type Bytes = Uint8Array<ArrayBuffer>;
 
 export type AccessDecision =
-  | { allow: true; projectId: string; role: Role }
+  | { allow: true; projectId: string; role: Role; username?: string }
   | { allow: false; status: 401 | 503; message: string };
 
 const PROJECT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -124,7 +125,7 @@ export async function decideAccess(authorization: string | null, env: Record<str
   // Verify against a dummy hash when the user is unknown, so timing does not reveal usernames.
   const ok = await verifyPassword(creds.password, user?.hash ?? DUMMY_HASH);
   if (!user || !ok) return { allow: false, status: 401, message: 'Invalid credentials.' };
-  return { allow: true, projectId: user.projectId, role: user.role };
+  return { allow: true, projectId: user.projectId, role: user.role, username: user.username };
 }
 
 const DUMMY_HASH = 'pbkdf2-sha256$210000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=';

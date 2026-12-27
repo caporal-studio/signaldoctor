@@ -52,4 +52,4 @@ A second run with seed 424242 also passed (50/50 detected, 0 false alarms, no le
 
 A first run on 27/12 was rejected by the harness itself: delayed events arrived 13–19 s after their order, under the 20 s minimum, because the wait was counted from the start of the run. Fixed in the next commit; detection and leakage results of that run were the same.
 
-Independent reproduction: Dory reran this gate on 27/12 from a clean clone at 77d6510 (seed 20261227, Postgres 16 in a throwaway container initialised by db/init/009_app_role.sh) with the same result: 50/50, 0 false alarms, all isolation checks passed.
+Independent reproduction: Dory reran this gate on 27/12 from a clean clone at 77d6510 (seed 20261227, Postgres 16 in a throwaway container initialised by db/init/009_app_role.sh, since renamed 099_app_role.sh) with the same result: 50/50, 0 false alarms, all isolation checks passed.

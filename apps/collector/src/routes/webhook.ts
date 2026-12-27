@@ -71,12 +71,13 @@ async function ingest(
 
 export function registerWebhookRoute(
   app: FastifyInstance,
-  plan: TrackingPlan,
+  plan: TrackingPlan | (() => TrackingPlan),
   projectId: string,
   enqueue: (job: EventJob) => Promise<void>,
 ): void {
   app.post<{ Params: { source: string } }>('/ingest/webhook/:source', async (req, reply) => {
-    const spec = plan.webhooks[req.params.source];
+    const current = typeof plan === 'function' ? plan() : plan;
+    const spec = current.webhooks[req.params.source];
     if (!spec) return reply.code(404).send({ error: 'unknown webhook source' });
     return ingest(req, reply, spec, projectId, req.params.source, {
       signatureSecret: async () => resolveWebhookSecret(spec),

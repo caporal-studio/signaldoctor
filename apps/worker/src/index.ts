@@ -1,6 +1,7 @@
 import { Worker } from 'bullmq';
 import { processEvent, type EventJob } from './process.js';
-import { pgStore, listActiveProjects } from './db.js';
+import { pgStore, listActiveProjects, fetchStoredPlan } from './db.js';
+import { createLivePlans } from '@signaldoctor/tracking-plan';
 import { runSweep } from './reconcile/sweep.js';
 import { runFieldEvaluation } from './fieldstats/evaluate.js';
 import { runVolumeEvaluation } from './volume/evaluate.js';
@@ -9,9 +10,17 @@ import { projectsToRun, forEachProject } from './projects.js';
 
 const QUEUE_NAME = 'events';
 
-// Each job carries its projectId; the plan is resolved per project
-// (TRACKING_PLAN_DIR/<projectId>.yaml, or the shared plan).
-const planFor = createPlanLoader(loadPlan());
+// Each job carries its projectId; the plan is resolved per project: the plan edited in the
+// dashboard (refreshed every PLAN_REFRESH_MS), else TRACKING_PLAN_DIR/<projectId>.yaml, else
+// the shared plan.
+const live = createLivePlans({
+  fromFiles: createPlanLoader(loadPlan()),
+  listProjects: () => projectsToRun(listActiveProjects),
+  fetchYaml: fetchStoredPlan,
+  intervalMs: Number(process.env.PLAN_REFRESH_MS ?? 15_000),
+});
+await live.refresh();
+const planFor = live.planFor;
 const mode = process.env.MULTI_PROJECT === 'true' ? 'multi-project' : 'single-project';
 
 const worker = new Worker<EventJob>(

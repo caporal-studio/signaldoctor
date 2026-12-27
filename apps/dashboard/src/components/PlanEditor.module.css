@@ -1,0 +1,14 @@
+.form { display: flex; flex-direction: column; gap: 12px; }
+.editor {
+  width: 100%; font-family: var(--mono); font-size: 13px; line-height: 1.5;
+  color: var(--fg); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px;
+}
+.row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.button {
+  font: inherit; font-weight: 600; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--sig-deep);
+  background: var(--sig-deep); color: #fff; cursor: pointer;
+}
+.button:disabled { opacity: 0.6; cursor: default; }
+.ok { color: var(--sig-deep); }
+.err { color: var(--crit); }
+.note { color: var(--fg-mute); margin: 0; }

@@ -13,6 +13,11 @@ export const NAV_GROUPS: NavGroup[] = [
     { href: '/events', label: 'Events' },
     { href: '/discovered', label: 'Discovered' },
   ],
+  [
+    { href: '/install', label: 'Install' },
+    { href: '/plan', label: 'Tracking plan' },
+    { href: '/alerts', label: 'Alerts' },
+  ],
 ];
 
 export function isActive(pathname: string, href: string): boolean {

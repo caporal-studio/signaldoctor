@@ -50,3 +50,21 @@ export async function scopedQuery<R extends pg.QueryResultRow = pg.QueryResultRo
     client.release();
   }
 }
+
+// Several statements in one project-scoped transaction (for writes that must land together).
+export async function scopedTransaction<T>(projectId: string, work: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  const client = await getPool().connect();
+  try {
+    await assertRlsApplies(client);
+    await client.query('BEGIN');
+    await client.query(`SELECT set_config('app.project_id', $1, true)`, [projectId]);
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}

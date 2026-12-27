@@ -1,5 +1,5 @@
 import { headers } from 'next/headers';
-import { PROJECT_HEADER, ROLE_HEADER, hasRole, type Role } from './auth.js';
+import { PROJECT_HEADER, ROLE_HEADER, USER_HEADER, hasRole, type Role } from './auth.js';
 
 // The project of the current request, set by middleware after authentication.
 // Fails closed: without it, no page queries any data.
@@ -20,4 +20,9 @@ export async function requireRole(needed: Role): Promise<{ projectId: string; ro
   const role = await currentRole();
   if (!hasRole(role, needed)) throw new Error(`This action needs the ${needed} role.`);
   return { projectId: await currentProjectId(), role };
+}
+
+// Who is acting, for audit trails (set by middleware; 'local' without a login).
+export async function currentUser(): Promise<string> {
+  return (await headers()).get(USER_HEADER) ?? 'local';
 }
