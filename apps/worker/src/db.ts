@@ -3,6 +3,7 @@ import type { Store, EventJob, IncidentRow } from './process.js';
 import type { SweepStore } from './reconcile/sweep.js';
 import type { FieldEvalStore } from './fieldstats/evaluate.js';
 import type { VolumeEvalStore } from './volume/evaluate.js';
+import type { DestinationEvalStore } from './expected/evaluate.js';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -60,7 +61,7 @@ export async function fetchStoredPlan(projectId: string): Promise<string | null>
   return rows[0]?.yaml ?? null;
 }
 
-export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
+export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore & DestinationEvalStore = {
   async insertEvent(job: EventJob): Promise<string> {
     const { rows } = await scoped(job.projectId, 
       `INSERT INTO events (project_id, event_name, event_type, occurred_at, received_at, order_id, payload)
@@ -347,9 +348,41 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
     }
   },
 
+  async recordDestinationWindow(input) {
+    await scoped(input.projectId,
+      `INSERT INTO destination_windows (project_id, event_name, hour_start, total) VALUES ($1,$2,$3,1)
+       ON CONFLICT (project_id, event_name, hour_start) DO UPDATE SET total = destination_windows.total + 1`,
+      [input.projectId, input.eventName, input.hourStart]);
+  },
+
+  async listUnevaluatedDestinationWindows(projectId) {
+    const { rows } = await scoped(projectId,
+      `SELECT event_name, hour_start, total FROM destination_windows
+       WHERE project_id = $1 AND evaluated = false ORDER BY hour_start`, [projectId]);
+    return rows.map((r) => ({ eventName: r.event_name, hourStart: new Date(r.hour_start).toISOString(), total: Number(r.total) }));
+  },
+
+  async getDestinationCount(projectId, eventName, destination, hourStart) {
+    const { rows } = await scoped(projectId,
+      `SELECT count FROM event_destinations
+       WHERE project_id = $1 AND event_name = $2 AND destination = $3 AND hour_start = $4`,
+      [projectId, eventName, destination, hourStart]);
+    return Number(rows[0]?.count ?? 0);
+  },
+
+  async markDestinationWindowEvaluated(projectId, eventName, hourStart) {
+    await scoped(projectId,
+      `UPDATE destination_windows SET evaluated = true WHERE project_id = $1 AND event_name = $2 AND hour_start = $3`,
+      [projectId, eventName, hourStart]);
+  },
+
   async pruneEventDestinations(projectId, olderThanDays) {
     await scoped(projectId, 
       `DELETE FROM event_destinations WHERE project_id=$1 AND hour_start < (now() - ($2 || ' days')::interval)`,
+      [projectId, String(olderThanDays)],
+    );
+    await scoped(projectId,
+      `DELETE FROM destination_windows WHERE project_id=$1 AND hour_start < (now() - ($2 || ' days')::interval)`,
       [projectId, String(olderThanDays)],
     );
   },

@@ -23,11 +23,22 @@ const monitorVolumeSchema = z.object({
   drop_threshold: z.number().min(0).max(1).default(0.4),
 });
 
+// Expected destinations (opt-in): the analytics tools this browser event should reach. Each closed
+// hour with at least min_events browser events raises destination_missing when a destination was
+// observed on fewer than (1 - max_missing_rate) of them. Some absence is normal (ad blockers,
+// consent), so max_missing_rate should sit above the site's usual rate.
+const expectedDestinationsSchema = z.object({
+  destinations: z.array(z.enum(['ga4', 'meta', 'tiktok', 'google_ads', 'pinterest'])).min(1),
+  max_missing_rate: z.number().min(0).max(1).default(0.3),
+  min_events: z.number().int().positive().default(20),
+});
+
 const eventSpecSchema = z.object({
   required: z.array(z.string()).optional(),
   reconcile: reconcileSchema.optional(),
   monitor_fields: z.array(monitorFieldSchema).optional(),
   monitor_volume: monitorVolumeSchema.optional(),
+  expected_destinations: expectedDestinationsSchema.optional(),
   window_minutes: z.number().int().positive().default(15),
 });
 
@@ -76,7 +87,9 @@ export type CompareField = { field: string; mode: CompareMode; tolerance?: numbe
 export type ReconcileSpec = { match_key: string; web_originated: boolean; compare: CompareField[] };
 export type MonitorField = { field: string; max_missing_rate: number };
 export type MonitorVolume = { min_samples: number; drop_threshold: number };
-export type EventSpec = { required?: string[]; reconcile?: ReconcileSpec; monitor_fields?: MonitorField[]; monitor_volume?: MonitorVolume; window_minutes: number };
+export type DestinationId = 'ga4' | 'meta' | 'tiktok' | 'google_ads' | 'pinterest';
+export type ExpectedDestinations = { destinations: DestinationId[]; max_missing_rate: number; min_events: number };
+export type EventSpec = { required?: string[]; reconcile?: ReconcileSpec; monitor_fields?: MonitorField[]; monitor_volume?: MonitorVolume; expected_destinations?: ExpectedDestinations; window_minutes: number };
 export type WebhookSignature = { header: string; algorithm: 'hmac-sha256'; encoding: 'base64' | 'hex' };
 export type WebhookAcceptWhen = { path: string; in: string[] };
 export type WebhookSpec = {

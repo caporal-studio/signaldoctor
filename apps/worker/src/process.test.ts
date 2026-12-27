@@ -48,6 +48,7 @@ function fakeStore(prior: { order_id: string; received_at: string } | null): {
     recordHourlyEvent: async () => {},
     pruneVolumeData: async () => {},
     recordEventDestinations: async () => {},
+    recordDestinationWindow: async () => {},
     pruneEventDestinations: async () => {},
   };
   return { store, incidents, lookups };
@@ -93,6 +94,18 @@ describe('processEvent', () => {
     const bad: EventJob = { ...job, event: { ...job.event, value: undefined } };
     await processEvent(bad, store, plan);
     expect(incidents.some((i) => i.checkName === 'missing_required_field')).toBe(true);
+  });
+
+  it('counts browser events of an event with expected_destinations, not backend ones', async () => {
+    const windows: string[] = [];
+    const { store } = fakeStore(null);
+    store.recordDestinationWindow = async (i) => { windows.push(i.eventName); };
+    const withExpected: TrackingPlan = { ...plan, events: { ...plan.events, purchase_completed: {
+      ...plan.events.purchase_completed, expected_destinations: { destinations: ['ga4'], max_missing_rate: 0.3, min_events: 20 } } } };
+    await processEvent({ ...job, event: { ...job.event, source: 'browser' } }, store, withExpected);
+    await processEvent({ ...job, event: { ...job.event, source: 'backend' } }, store, withExpected);
+    await processEvent({ ...job, event: { ...job.event, source: 'browser' } }, store, plan);
+    expect(windows).toEqual(['purchase_completed']);
   });
 
   it('records sanitized destinations when the event carries them', async () => {

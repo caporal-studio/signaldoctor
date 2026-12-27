@@ -55,6 +55,8 @@ export type Store = {
   pruneVolumeData(projectId: string, olderThanDays: number): Promise<void>;
   recordEventDestinations(input: { projectId: string; eventName: string; hourStart: string; destinations: string[] }): Promise<void>;
   pruneEventDestinations(projectId: string, olderThanDays: number): Promise<void>;
+  // Counts a browser event of an event with expected_destinations into its hour (denominator).
+  recordDestinationWindow(input: { projectId: string; eventName: string; hourStart: string }): Promise<void>;
 };
 
 export async function processEvent(
@@ -86,6 +88,15 @@ export async function processEvent(
   // Volume baseline: count this event into its current 1h bucket (opt-in per event).
   if (monSpec?.monitor_volume) {
     await store.recordHourlyEvent({
+      projectId: job.projectId,
+      eventName: job.event.event_name,
+      hourStart: hourStart(job.receivedAt),
+    });
+  }
+
+  // Expected destinations: count every browser event of such an event, reached or not.
+  if (monSpec?.expected_destinations && job.event.source !== 'backend') {
+    await store.recordDestinationWindow({
       projectId: job.projectId,
       eventName: job.event.event_name,
       hourStart: hourStart(job.receivedAt),

@@ -5,6 +5,7 @@ import { createLivePlans } from '@signaldoctor/tracking-plan';
 import { runSweep } from './reconcile/sweep.js';
 import { runFieldEvaluation } from './fieldstats/evaluate.js';
 import { runVolumeEvaluation } from './volume/evaluate.js';
+import { runDestinationEvaluation } from './expected/evaluate.js';
 import { loadPlan, createPlanLoader } from './plan.js';
 import { projectsToRun, forEachProject } from './projects.js';
 
@@ -73,6 +74,11 @@ setInterval(everyProject('volume-eval', async (id) => {
 }), VOLUME_EVAL_INTERVAL_MS);
 
 console.log(`volume-eval scheduled every ${VOLUME_EVAL_INTERVAL_MS}ms`);
+
+setInterval(everyProject('destination-eval', async (id) => {
+  const r = await runDestinationEvaluation(id, pgStore, planFor(id), new Date().toISOString());
+  if (r.flagged > 0) console.log(`destination-eval flagged ${r.flagged} missing destination(s) for ${id}`);
+}), VOLUME_EVAL_INTERVAL_MS);
 
 const FIELD_STATS_GC_INTERVAL_MS = Number(process.env.FIELD_STATS_GC_INTERVAL_MS ?? 86_400_000);
 const FIELD_STATS_RETENTION_DAYS = Number(process.env.FIELD_STATS_RETENTION_DAYS ?? 30);
