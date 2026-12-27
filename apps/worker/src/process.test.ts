@@ -20,11 +20,13 @@ const plan: TrackingPlan = {
 function fakeStore(prior: { order_id: string; received_at: string } | null): {
   store: Store;
   incidents: IncidentRow[];
+  lookups: Parameters<Store['findRecentByOrderId']>[];
 } {
   const incidents: IncidentRow[] = [];
+  const lookups: Parameters<Store['findRecentByOrderId']>[] = [];
   const store: Store = {
     insertEvent: async () => 'evt-1',
-    findRecentByOrderId: async () => prior,
+    findRecentByOrderId: async (...args) => { lookups.push(args); return prior; },
     insertIncident: async (i) => { incidents.push(i); },
     getProjectSettings: async () => ({
       backendIsSourceOfTruth: false,
@@ -47,7 +49,7 @@ function fakeStore(prior: { order_id: string; received_at: string } | null): {
     recordEventDestinations: async () => {},
     pruneEventDestinations: async () => {},
   };
-  return { store, incidents };
+  return { store, incidents, lookups };
 }
 
 const job: EventJob = {
@@ -77,6 +79,12 @@ describe('processEvent', () => {
     const r = await processEvent(job, store, plan);
     expect(r.incidents).toBe(1);
     expect(incidents[0].checkName).toBe('duplicate_event');
+  });
+
+  it('looks up prior events of the same source and event name only', async () => {
+    const { store, lookups } = fakeStore(null);
+    await processEvent({ ...job, event: { ...job.event, source: 'backend' } }, store, plan);
+    expect(lookups[0][3]).toEqual({ eventName: 'purchase_completed', source: 'backend' });
   });
 
   it('creates a missing-field incident when a required field is absent per the plan', async () => {

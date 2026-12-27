@@ -39,6 +39,22 @@ describe('checkDuplicateEvent', () => {
     expect(r?.evidence.delta_ms).toBe(400);
   });
 
+  it('does not flag the backend confirmation of a browser purchase as a duplicate (regression)', () => {
+    const prior = { order_id: 'o1', received_at: '2026-07-07T10:00:00.100Z', event_name: 'purchase_completed', source: 'browser' };
+    const backend = { ...evt, source: 'backend' as const };
+    expect(checkDuplicateEvent('2026-07-07T10:00:00.500Z', backend, prior)).toBeNull();
+  });
+
+  it('does not flag a different event for the same order', () => {
+    const prior = { order_id: 'o1', received_at: '2026-07-07T10:00:00.100Z', event_name: 'checkout_started', source: 'browser' };
+    expect(checkDuplicateEvent('2026-07-07T10:00:00.500Z', evt, prior)).toBeNull();
+  });
+
+  it('still flags a resend from the same source and event', () => {
+    const prior = { order_id: 'o1', received_at: '2026-07-07T10:00:00.100Z', event_name: 'purchase_completed', source: 'browser' };
+    expect(checkDuplicateEvent('2026-07-07T10:00:00.500Z', evt, prior)?.checkName).toBe('duplicate_event');
+  });
+
   it('returns null when event has no order_id', () => {
     const noOrder = { ...evt, order_id: undefined };
     expect(checkDuplicateEvent('2026-07-07T10:00:00.500Z', noOrder, null)).toBeNull();

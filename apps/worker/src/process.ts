@@ -20,13 +20,19 @@ export type IncidentRow = {
   evidence: Record<string, unknown>;
 };
 
+export type PriorEvent = { order_id: string; received_at: string; event_name?: string; source?: string };
+
 export type Store = {
   insertEvent(job: EventJob): Promise<string>;
+  // Latest earlier event for the same order *from the same source and event name*: a browser
+  // event plus the backend confirmation of the same order is the pair reconciliation expects,
+  // not a duplicate.
   findRecentByOrderId(
     projectId: string,
     orderId: string,
     excludeEventId: string,
-  ): Promise<{ order_id: string; received_at: string } | null>;
+    match: { eventName: string; source: 'browser' | 'backend' },
+  ): Promise<PriorEvent | null>;
   insertIncident(i: IncidentRow): Promise<void>;
   getProjectSettings(projectId: string): Promise<BaseReconSettings>;
   upsertReconciliationSide(input: {
@@ -102,7 +108,10 @@ export async function processEvent(
   if (missing) results.push(missing);
 
   if (job.event.order_id) {
-    const prior = await store.findRecentByOrderId(job.projectId, job.event.order_id, eventId);
+    const prior = await store.findRecentByOrderId(job.projectId, job.event.order_id, eventId, {
+      eventName: job.event.event_name,
+      source: job.event.source === 'backend' ? 'backend' : 'browser',
+    });
     const dup = checkDuplicateEvent(job.receivedAt, job.event, prior);
     if (dup) results.push(dup);
   }

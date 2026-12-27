@@ -29,15 +29,22 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
     return rows[0].id as string;
   },
 
-  async findRecentByOrderId(projectId, orderId, excludeEventId) {
+  async findRecentByOrderId(projectId, orderId, excludeEventId, match) {
     const { rows } = await pool.query(
-      `SELECT order_id, received_at FROM events
+      `SELECT order_id, received_at, event_name, COALESCE(payload->>'source', 'browser') AS source
+       FROM events
        WHERE project_id = $1 AND order_id = $2 AND id <> $3
+         AND event_name = $4 AND COALESCE(payload->>'source', 'browser') = $5
        ORDER BY received_at DESC LIMIT 1`,
-      [projectId, orderId, excludeEventId],
+      [projectId, orderId, excludeEventId, match.eventName, match.source],
     );
     if (rows.length === 0) return null;
-    return { order_id: rows[0].order_id, received_at: new Date(rows[0].received_at).toISOString() };
+    return {
+      order_id: rows[0].order_id,
+      received_at: new Date(rows[0].received_at).toISOString(),
+      event_name: rows[0].event_name,
+      source: rows[0].source,
+    };
   },
 
   async insertIncident(i: IncidentRow): Promise<void> {
