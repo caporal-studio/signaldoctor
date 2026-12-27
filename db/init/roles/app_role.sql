@@ -16,6 +16,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
 -- Dashboard-edited plans: written by editors, history is append-only.
 GRANT SELECT, INSERT, UPDATE ON project_plans TO signaldoctor_app;
 GRANT SELECT, INSERT ON project_plan_history TO signaldoctor_app;
+GRANT SELECT, INSERT, UPDATE ON project_alert_settings TO signaldoctor_app;
 -- Credential tables: read-only lookups by token or secret hash; never written by the app.
 GRANT SELECT ON projects, project_webhook_secrets TO signaldoctor_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO signaldoctor_app;

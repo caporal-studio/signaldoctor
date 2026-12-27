@@ -4,6 +4,8 @@ import type { SweepStore } from './reconcile/sweep.js';
 import type { FieldEvalStore } from './fieldstats/evaluate.js';
 import type { VolumeEvalStore } from './volume/evaluate.js';
 import type { DestinationEvalStore } from './expected/evaluate.js';
+import type { NotifyStore } from './alerts/notify.js';
+import { MAX_ATTEMPTS } from './alerts/notify.js';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -61,7 +63,32 @@ export async function fetchStoredPlan(projectId: string): Promise<string | null>
   return rows[0]?.yaml ?? null;
 }
 
-export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore & DestinationEvalStore = {
+export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore & DestinationEvalStore & NotifyStore = {
+  async getAlertSettings(projectId) {
+    const { rows } = await scoped(projectId,
+      `SELECT enabled, min_severity, slack_webhook_encrypted, enabled_at FROM project_alert_settings WHERE project_id = $1`, [projectId]);
+    const r = rows[0];
+    if (!r) return null;
+    return { enabled: r.enabled, minSeverity: r.min_severity, slackWebhookEncrypted: r.slack_webhook_encrypted,
+      enabledAt: r.enabled_at ? new Date(r.enabled_at).toISOString() : null };
+  },
+
+  async listPendingNotifications(projectId, since, limit) {
+    const { rows } = await scoped(projectId,
+      `SELECT id::text, check_name, severity, title, first_seen FROM incidents
+       WHERE project_id = $1 AND notified_at IS NULL AND first_seen >= $2 AND notify_attempts < $3
+       ORDER BY first_seen LIMIT $4`, [projectId, since, MAX_ATTEMPTS, limit]);
+    return rows.map((r) => ({ id: r.id, checkName: r.check_name, severity: r.severity, title: r.title, firstSeen: new Date(r.first_seen).toISOString() }));
+  },
+
+  async markNotified(projectId, ids) {
+    await scoped(projectId, `UPDATE incidents SET notified_at = now() WHERE project_id = $1 AND id = ANY($2::uuid[])`, [projectId, ids]);
+  },
+
+  async markNotifyFailed(projectId, ids) {
+    await scoped(projectId, `UPDATE incidents SET notify_attempts = notify_attempts + 1 WHERE project_id = $1 AND id = ANY($2::uuid[])`, [projectId, ids]);
+  },
+
   async insertEvent(job: EventJob): Promise<string> {
     const { rows } = await scoped(job.projectId, 
       `INSERT INTO events (project_id, event_name, event_type, occurred_at, received_at, order_id, payload)

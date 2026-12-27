@@ -6,6 +6,7 @@ import { runSweep } from './reconcile/sweep.js';
 import { runFieldEvaluation } from './fieldstats/evaluate.js';
 import { runVolumeEvaluation } from './volume/evaluate.js';
 import { runDestinationEvaluation } from './expected/evaluate.js';
+import { runNotifications } from './alerts/notify.js';
 import { loadPlan, createPlanLoader } from './plan.js';
 import { projectsToRun, forEachProject } from './projects.js';
 
@@ -74,6 +75,13 @@ setInterval(everyProject('volume-eval', async (id) => {
 }), VOLUME_EVAL_INTERVAL_MS);
 
 console.log(`volume-eval scheduled every ${VOLUME_EVAL_INTERVAL_MS}ms`);
+
+const NOTIFY_INTERVAL_MS = Number(process.env.NOTIFY_INTERVAL_MS ?? 30_000);
+setInterval(everyProject('slack', async (id) => {
+  const r = await runNotifications(id, pgStore, { dashboardUrl: process.env.DASHBOARD_PUBLIC_URL });
+  if (r.sent > 0) console.log(`slack: sent ${r.sent} incident(s) for ${id}`);
+  if (r.failed) console.error(`slack: could not notify for ${id} (will retry)`);
+}), NOTIFY_INTERVAL_MS);
 
 setInterval(everyProject('destination-eval', async (id) => {
   const r = await runDestinationEvaluation(id, pgStore, planFor(id), new Date().toISOString());

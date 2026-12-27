@@ -69,6 +69,8 @@ services:
     build: { context: ., dockerfile: apps/worker/Dockerfile }
     restart: unless-stopped
     environment:
+      WEBHOOK_SECRETS_KEY: ${WEBHOOK_SECRETS_KEY:-}
+      DASHBOARD_PUBLIC_URL: https://${SIGNALDOCTOR_DOMAIN}
       NODE_ENV: production
       DATABASE_URL: ${APP_DATABASE_URL:-postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}}
       REDIS_URL: redis://redis:6379
@@ -95,6 +97,8 @@ services:
       DASHBOARD_AUTH: ${DASHBOARD_AUTH:-}
       # Install page: where browsers reach the collector, and the single-project public token
       COLLECTOR_PUBLIC_URL: https://${SIGNALDOCTOR_DOMAIN}
+      # Alerts page: encrypts the Slack webhook (same key as collector and worker)
+      WEBHOOK_SECRETS_KEY: ${WEBHOOK_SECRETS_KEY:-}
       COLLECTOR_TOKEN: ${COLLECTOR_TOKEN}
       # Tracking plan page: the file plans the services fall back to
       TRACKING_PLAN_PATH: /config/signaldoctor.yaml
