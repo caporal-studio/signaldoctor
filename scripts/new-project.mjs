@@ -44,8 +44,8 @@ console.log(`backend token (server-side /events, source=backend; never in a page
 for (const [s, v, hmac] of secrets) {
   console.log(`webhook secret for ${s}${hmac ? ' (paste into the platform\'s webhook "Secret" field)' : ' (x-signaldoctor-secret header)'}: ${v}   ->  POST /ingest/${id}/webhook/${s}`);
 }
-console.log('\n-- SQL (only hashes and encrypted secrets, never the values above):');
-console.log(`INSERT INTO projects (id, name, token_hash, backend_token_hash) VALUES (${lit(id)}, ${lit(name)}, ${lit(sha(token))}, ${lit(sha(backendToken))});`);
+console.log('\n-- SQL (hashes and encrypted secrets; only the public browser token, shown on the Install page, is stored as is):');
+console.log(`INSERT INTO projects (id, name, token_hash, public_token, backend_token_hash) VALUES (${lit(id)}, ${lit(name)}, ${lit(sha(token))}, ${lit(token)}, ${lit(sha(backendToken))});`);
 console.log(`INSERT INTO project_settings (project_id) VALUES (${lit(id)}) ON CONFLICT (project_id) DO NOTHING;`);
 for (const [s, v, hmac] of secrets) {
   console.log(hmac

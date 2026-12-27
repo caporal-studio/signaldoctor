@@ -93,6 +93,15 @@ services:
       MULTI_PROJECT: ${MULTI_PROJECT:-false}
       DASHBOARD_USERS: ${DASHBOARD_USERS:-}
       DASHBOARD_AUTH: ${DASHBOARD_AUTH:-}
+      # Install page: where browsers reach the collector, and the single-project public token
+      COLLECTOR_PUBLIC_URL: https://${SIGNALDOCTOR_DOMAIN}
+      COLLECTOR_TOKEN: ${COLLECTOR_TOKEN}
+      # Tracking plan page: the file plans the services fall back to
+      TRACKING_PLAN_PATH: /config/signaldoctor.yaml
+      TRACKING_PLAN_DIR: /config/projects
+    volumes:
+      - ./signaldoctor.yaml:/config/signaldoctor.yaml:ro
+      - ./projects:/config/projects:ro
     depends_on:
       postgres: { condition: service_healthy }
 
