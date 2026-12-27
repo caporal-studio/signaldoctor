@@ -2,14 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Every data query must be filtered by the caller's project. This test captures the SQL and
 // parameters sent to Postgres and fails if any query could read another tenant's rows.
-const calls: { sql: string; params: unknown[] }[] = [];
+const calls: { scope: string; sql: string; params: unknown[] }[] = [];
 vi.mock('./db.js', () => ({
-  getPool: () => ({
-    query: async (sql: string, params: unknown[] = []) => {
-      calls.push({ sql, params });
-      return { rows: [] };
-    },
-  }),
+  scopedQuery: async (scope: string, sql: string, params: unknown[] = []) => {
+    calls.push({ scope, sql, params });
+    return { rows: [] };
+  },
 }));
 
 const q = await import('./queries.js');
@@ -35,6 +33,8 @@ describe('dashboard queries are project-scoped', () => {
       expect(calls).toHaveLength(1);
       expect(calls[0].sql).toMatch(/WHERE\s+project_id\s*=\s*\$1/);
       expect(calls[0].params).toEqual(['project_b']);
+      // The row-level-security scope is the same project as the WHERE clause.
+      expect(calls[0].scope).toBe('project_b');
     });
   }
 

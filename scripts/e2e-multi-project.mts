@@ -1,7 +1,7 @@
 // End-to-end check against a real, EMPTY Postgres with db/init applied: collector in
 // multi-project mode with the real database lookups -> worker with the real pgStore.
 // Tokens and secrets are generated here and never printed. Run from apps/worker:
-//   DATABASE_URL=postgres://... WEBHOOK_SECRETS_KEY=$(openssl rand -base64 32) MULTI_PROJECT=true \
+//   SETUP_DATABASE_URL=postgres://<owner>... DATABASE_URL=postgres://signaldoctor_app:... WEBHOOK_SECRETS_KEY=$(openssl rand -base64 32) MULTI_PROJECT=true \
 //     node_modules/.bin/tsx ../../scripts/e2e-multi-project.mts
 import { execFileSync } from 'node:child_process';
 import { createHmac, randomBytes } from 'node:crypto';
@@ -15,7 +15,11 @@ const { processEvent } = await import(`${R}/apps/worker/src/process.ts`);
 const { pgStore, listActiveProjects } = await import(`${R}/apps/worker/src/db.ts`);
 const { runSweep } = await import(`${R}/apps/worker/src/reconcile/sweep.ts`);
 
-const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+// The app runs with DATABASE_URL. Setup and verification use SETUP_DATABASE_URL (the owner),
+// because the app role cannot write credentials and, under row-level security, cannot see rows
+// outside a scoped transaction.
+const pool = new pg.Pool({ connectionString: process.env.SETUP_DATABASE_URL ?? process.env.DATABASE_URL });
+const appPool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 const results: [string, boolean][] = [];
 const check = (name: string, ok: boolean) => results.push([name, ok]);
 
@@ -103,7 +107,33 @@ check('A rows carry only loja_a',
 const active = await listActiveProjects();
 check('worker lists both active projects', active.includes('loja_a') && active.includes('loja_b'));
 
+// Row-level security, checked as the app role (only meaningful when DATABASE_URL is a
+// non-privileged role; reported as skipped otherwise).
+const role = (await appPool.query(`SELECT rolsuper OR rolbypassrls AS bypass FROM pg_roles WHERE rolname = current_user`)).rows[0];
+if (role?.bypass) {
+  console.log('SKIP  row-level security checks: DATABASE_URL role bypasses RLS');
+} else {
+  const c = await appPool.connect();
+  check('RLS: unscoped app query sees no events', (await c.query(`SELECT count(*)::int n FROM events`)).rows[0].n === 0);
+  await c.query('BEGIN');
+  await c.query(`SELECT set_config('app.project_id', 'loja_a', true)`);
+  check('RLS: scoped to A, a query for B rows returns nothing',
+    (await c.query(`SELECT count(*)::int n FROM events WHERE project_id = 'loja_b'`)).rows[0].n === 0);
+  check('RLS: scoped to A, A rows are visible', (await c.query(`SELECT count(*)::int n FROM events`)).rows[0].n > 0);
+  let blocked = false;
+  try {
+    await c.query(`INSERT INTO incidents (project_id, check_name, severity, title) VALUES ('loja_b', 'x', 'low', 'x')`);
+  } catch { blocked = true; }
+  check('RLS: scoped to A, writing a B row is refused', blocked);
+  await c.query('ROLLBACK');
+  let credsBlocked = false;
+  try { await c.query(`UPDATE projects SET active = false WHERE id = 'loja_b'`); } catch { credsBlocked = true; }
+  check('app role cannot change credentials (projects is read-only)', credsBlocked);
+  c.release();
+}
+
 for (const [n, ok] of results) console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}`);
 console.log(`${results.filter((r) => r[1]).length}/${results.length} passed`);
 await pool.end();
+await appPool.end();
 process.exit(results.every((r) => r[1]) ? 0 : 1);

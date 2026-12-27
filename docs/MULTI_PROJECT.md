@@ -102,5 +102,26 @@ against an empty Postgres with `db/init` applied, with two stores: tokens, forge
 events, signed WooCommerce webhooks across stores, duplicates, a late browser event and
 worker isolation (`scripts/e2e-multi-project.mts`, run instructions at the top of the file).
 
-Not yet included: Postgres row-level security as a second layer, per-user roles, and
-self-service project creation.
+## Row-level security (second wall between projects)
+
+Every data table has a Postgres row-level-security policy (`db/init/008_row_level_security.sql`).
+The worker and the dashboard run each query in a transaction that first sets
+`app.project_id`, so Postgres itself hides and refuses rows of any other project, even if a
+query's own `WHERE` were wrong. Without that setting no rows are visible.
+
+RLS does not apply to superusers, and the Docker image's `POSTGRES_USER` is one. So the apps
+must connect as the non-privileged `signaldoctor_app` role:
+
+- **New volume:** set `SIGNALDOCTOR_APP_PASSWORD` in `.env.prod`; `db/init/009_app_role.sh`
+  creates the role on first start.
+- **Existing database:** apply `007` and `008` as shown above, then
+  `psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v app_password="$SIGNALDOCTOR_APP_PASSWORD" -f db/init/roles/app_role.sql`.
+- Set `APP_DATABASE_URL=postgres://signaldoctor_app:<password>@postgres:5432/<db>` in
+  `.env.prod`; the production compose file uses it for collector, worker and dashboard.
+
+In production with `MULTI_PROJECT=true`, the worker and dashboard refuse to query over a
+role that bypasses RLS (superuser or `BYPASSRLS`) and say so in the log. The app role can
+only read `projects` and `project_webhook_secrets`; creating projects stays an owner task.
+
+Not yet included: per-user roles, self-service project creation, and a test of the Docker
+init hook inside a real container (its `psql` call was checked against a local Postgres).

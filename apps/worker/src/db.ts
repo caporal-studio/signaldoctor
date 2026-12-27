@@ -6,6 +6,50 @@ import type { VolumeEvalStore } from './volume/evaluate.js';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
 
+// Row-level security does not apply to superusers or BYPASSRLS roles. In production
+// multi-project mode, refuse to run queries over such a connection instead of silently
+// losing the second wall between projects.
+let roleChecked: Promise<void> | undefined;
+async function assertRlsApplies(client: pg.PoolClient): Promise<void> {
+  if (process.env.NODE_ENV !== 'production' || process.env.MULTI_PROJECT !== 'true') return;
+  roleChecked ??= client
+    .query(`SELECT rolsuper OR rolbypassrls AS bypass FROM pg_roles WHERE rolname = current_user`)
+    .then(({ rows }) => {
+      if (rows[0]?.bypass) {
+        throw new Error(
+          'The database role bypasses row-level security. In multi-project production mode, connect as the ' +
+            'non-privileged signaldoctor_app role (db/init/roles/app_role.sql, docs/MULTI_PROJECT.md).',
+        );
+      }
+    })
+    .catch((e) => { roleChecked = undefined; throw e; });
+  return roleChecked;
+}
+
+// Every per-project query runs in a transaction that first sets app.project_id. Row-level
+// security (db/init/008_row_level_security.sql) only shows and accepts rows of that project, so
+// a query that forgot its WHERE project_id = ... still cannot read or write another project.
+export async function scoped<R extends pg.QueryResultRow = pg.QueryResultRow>(
+  projectId: string,
+  sql: string,
+  params: unknown[] = [],
+): Promise<pg.QueryResult<R>> {
+  const client = await pool.connect();
+  try {
+    await assertRlsApplies(client);
+    await client.query('BEGIN');
+    await client.query(`SELECT set_config('app.project_id', $1, true)`, [projectId]);
+    const result = await client.query<R>(sql, params);
+    await client.query('COMMIT');
+    return result;
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally {
+    client.release();
+  }
+}
+
 export async function listActiveProjects(): Promise<string[]> {
   const { rows } = await pool.query(`SELECT id FROM projects WHERE active = true ORDER BY id`);
   return rows.map((r) => r.id as string);
@@ -13,7 +57,7 @@ export async function listActiveProjects(): Promise<string[]> {
 
 export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   async insertEvent(job: EventJob): Promise<string> {
-    const { rows } = await pool.query(
+    const { rows } = await scoped(job.projectId, 
       `INSERT INTO events (project_id, event_name, event_type, occurred_at, received_at, order_id, payload)
        VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
       [
@@ -30,7 +74,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async findRecentByOrderId(projectId, orderId, excludeEventId, match) {
-    const { rows } = await pool.query(
+    const { rows } = await scoped(projectId, 
       `SELECT order_id, received_at, event_name, COALESCE(payload->>'source', 'browser') AS source,
               payload->>'status' AS status
        FROM events
@@ -50,7 +94,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async insertIncident(i: IncidentRow): Promise<void> {
-    await pool.query(
+    await scoped(i.projectId, 
       `INSERT INTO incidents (project_id, event_id, check_name, severity, title, evidence)
        VALUES ($1,$2,$3,$4,$5,$6)`,
       [i.projectId, i.eventId, i.checkName, i.severity, i.title, JSON.stringify(i.evidence)],
@@ -58,7 +102,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async getProjectSettings(projectId) {
-    const { rows } = await pool.query(
+    const { rows } = await scoped(projectId, 
       `SELECT backend_is_source_of_truth, reconciliation_window_minutes
        FROM project_settings WHERE project_id = $1`,
       [projectId],
@@ -75,7 +119,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   async upsertReconciliationSide(input) {
     const col = input.side === 'backend' ? 'backend_event_id' : 'browser_event_id';
     const fieldsCol = input.side === 'backend' ? 'backend_fields' : 'browser_fields';
-    const { rows } = await pool.query(
+    const { rows } = await scoped(input.projectId, 
       `INSERT INTO reconciliations (project_id, order_id, event_name, status, ${col}, ${fieldsCol}, first_seen_at)
        VALUES ($1,$2,$3,'pending',$4,$5,$6)
        ON CONFLICT (project_id, order_id) DO UPDATE
@@ -96,7 +140,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async resolveReconIncident(projectId, matchKey, checkName) {
-    await pool.query(
+    await scoped(projectId, 
       `UPDATE incidents SET status = 'resolved'
        WHERE project_id = $1 AND check_name = $3 AND evidence->>'match_key' = $2 AND status = 'open'`,
       [projectId, matchKey, checkName],
@@ -104,7 +148,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async setReconciliationStatus(projectId, matchKey, status) {
-    await pool.query(
+    await scoped(projectId, 
       `UPDATE reconciliations SET status = $3, reconciled_at = now()
        WHERE project_id = $1 AND order_id = $2`,
       [projectId, matchKey, status],
@@ -113,7 +157,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
 
   async listUnresolvedReconciliations(projectId) {
     // one-sided rows not yet moved to a terminal orphan/mismatch/matched status
-    const { rows } = await pool.query(
+    const { rows } = await scoped(projectId, 
       `SELECT order_id, event_name, backend_event_id, browser_event_id, backend_fields, browser_fields, first_seen_at
        FROM reconciliations
        WHERE project_id = $1
@@ -134,7 +178,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async insertReconIncident(i) {
-    await pool.query(
+    await scoped(i.projectId, 
       `INSERT INTO incidents (project_id, event_id, check_name, severity, title, evidence)
        VALUES ($1, NULL, $2, $3, $4, $5)`,
       [i.projectId, i.checkName, i.severity, i.title, JSON.stringify(i.evidence)],
@@ -142,7 +186,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async recordDiscovery(projectId, eventName, fields) {
-    await pool.query(
+    await scoped(projectId, 
       `INSERT INTO discovered_events (project_id, event_name, observed_fields, count, last_seen_at)
        VALUES ($1,$2,$3::jsonb,1,now())
        ON CONFLICT (project_id, event_name) DO UPDATE SET
@@ -157,7 +201,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async recordFieldStats(input) {
-    await pool.query(
+    await scoped(input.projectId, 
       `INSERT INTO field_stats (project_id, event_name, field, window_start, total, missing)
        VALUES ($1,$2,$3,$4,1,$5)
        ON CONFLICT (project_id, event_name, field, window_start)
@@ -173,7 +217,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
     // Unalerted rows are naturally bounded: once a window closes and is evaluated, it's marked
     // alerted and drops out of this set. nowIso is accepted for signature stability.
     void nowIso;
-    const { rows } = await pool.query(
+    const { rows } = await scoped(projectId, 
       `SELECT event_name, field, window_start, total, missing
        FROM field_stats
        WHERE project_id = $1 AND alerted = false
@@ -190,7 +234,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async getPreviousWindowRate(projectId, eventName, field, prevWindowStart) {
-    const { rows } = await pool.query(
+    const { rows } = await scoped(projectId, 
       `SELECT total, missing FROM field_stats
        WHERE project_id=$1 AND event_name=$2 AND field=$3 AND window_start=$4`,
       [projectId, eventName, field, prevWindowStart],
@@ -200,7 +244,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async markWindowAlerted(projectId, eventName, field, windowStart) {
-    await pool.query(
+    await scoped(projectId, 
       `UPDATE field_stats SET alerted = true
        WHERE project_id=$1 AND event_name=$2 AND field=$3 AND window_start=$4`,
       [projectId, eventName, field, windowStart],
@@ -209,7 +253,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
 
   async insertFieldIncident(i) {
     // field_break incidents are not tied to a single event → event_id NULL (mirrors insertReconIncident).
-    await pool.query(
+    await scoped(i.projectId, 
       `INSERT INTO incidents (project_id, event_id, check_name, severity, title, evidence)
        VALUES ($1, NULL, $2, $3, $4, $5)`,
       [i.projectId, i.checkName, i.severity, i.title, JSON.stringify(i.evidence)],
@@ -217,14 +261,14 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async pruneFieldStats(projectId, olderThanDays) {
-    await pool.query(
+    await scoped(projectId, 
       `DELETE FROM field_stats WHERE project_id=$1 AND window_start < (now() - ($2 || ' days')::interval)`,
       [projectId, String(olderThanDays)],
     );
   },
 
   async recordHourlyEvent(input) {
-    await pool.query(
+    await scoped(input.projectId, 
       `INSERT INTO hourly_event_counts (project_id, event_name, hour_start, count)
        VALUES ($1,$2,$3,1)
        ON CONFLICT (project_id, event_name, hour_start)
@@ -234,7 +278,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async listUnevaluatedHours(projectId) {
-    const { rows } = await pool.query(
+    const { rows } = await scoped(projectId, 
       `SELECT event_name, hour_start, count FROM hourly_event_counts
        WHERE project_id=$1 AND evaluated=false ORDER BY hour_start`,
       [projectId],
@@ -243,7 +287,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async getBaseline(projectId, eventName, dow, hour) {
-    const { rows } = await pool.query(
+    const { rows } = await scoped(projectId, 
       `SELECT avg_count, sample_count FROM volume_baseline
        WHERE project_id=$1 AND event_name=$2 AND dow=$3 AND hour=$4`,
       [projectId, eventName, dow, hour],
@@ -253,7 +297,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async upsertBaseline(projectId, eventName, dow, hour, avgCount, sampleCount) {
-    await pool.query(
+    await scoped(projectId, 
       `INSERT INTO volume_baseline (project_id, event_name, dow, hour, avg_count, sample_count)
        VALUES ($1,$2,$3,$4,$5,$6)
        ON CONFLICT (project_id, event_name, dow, hour)
@@ -263,7 +307,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async markHourEvaluated(projectId, eventName, hourStart) {
-    await pool.query(
+    await scoped(projectId, 
       `UPDATE hourly_event_counts SET evaluated=true WHERE project_id=$1 AND event_name=$2 AND hour_start=$3`,
       [projectId, eventName, hourStart],
     );
@@ -271,7 +315,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
 
   async insertVolumeIncident(i) {
     // volume_drop incidents are not tied to a single event → event_id NULL (mirrors insertFieldIncident).
-    await pool.query(
+    await scoped(i.projectId, 
       `INSERT INTO incidents (project_id, event_id, check_name, severity, title, evidence)
        VALUES ($1, NULL, $2, $3, $4, $5)`,
       [i.projectId, i.checkName, i.severity, i.title, JSON.stringify(i.evidence)],
@@ -280,7 +324,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
 
   async pruneVolumeData(projectId, olderThanDays) {
     // Only hourly_event_counts is pruned — volume_baseline is the small learned memory (~168 rows/event), kept forever.
-    await pool.query(
+    await scoped(projectId, 
       `DELETE FROM hourly_event_counts WHERE project_id=$1 AND hour_start < (now() - ($2 || ' days')::interval)`,
       [projectId, String(olderThanDays)],
     );
@@ -288,7 +332,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
 
   async recordEventDestinations(input) {
     for (const destination of input.destinations) {
-      await pool.query(
+      await scoped(input.projectId, 
         `INSERT INTO event_destinations (project_id, event_name, destination, hour_start, count)
          VALUES ($1,$2,$3,$4,1)
          ON CONFLICT (project_id, event_name, destination, hour_start)
@@ -299,7 +343,7 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore = {
   },
 
   async pruneEventDestinations(projectId, olderThanDays) {
-    await pool.query(
+    await scoped(projectId, 
       `DELETE FROM event_destinations WHERE project_id=$1 AND hour_start < (now() - ($2 || ' days')::interval)`,
       [projectId, String(olderThanDays)],
     );
