@@ -98,6 +98,21 @@ event fired twice, one of the most common real-world tracking bugs (double
   SignalDoctor records the event name, how many times it showed up, and the
   union of fields it carried, so you can see what's actually flowing through
   your stack and copy the useful ones into your YAML plan.
+- **Field Health** (`/field-health`) — for fields listed in `monitor_fields`, the missing rate
+  per time window, where a `field_break` shows up as a jump.
+- **Volume** (`/volume`) — hourly counts next to the learned baseline for each weekday and
+  hour, with drops highlighted.
+- **Destinations** (`/destinations`) — which analytics tools (GA4, Meta, TikTok, Google Ads,
+  Pinterest) each browser event reached, as observed by the SDK.
+- **Tracking plan** (`/plan`) — the plan in use; editors and admins can edit it here, with
+  history, and the services pick it up without a restart.
+- **Install** (`/install`) — the one-line snippet for the site, the webhook URLs, and whether
+  events are arriving.
+- **Alerts** (`/alerts`) — the Slack incoming webhook and the minimum severity to send
+  (`medium`, `high` or `critical`); admins only.
+
+Every incident type is listed in the [README](../README.md#what-it-detects), and every plan key
+in [TRACKING_PLAN.md](./TRACKING_PLAN.md).
 
 ## The 3-source model: why this isn't just another GA4
 
