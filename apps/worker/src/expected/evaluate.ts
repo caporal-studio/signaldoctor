@@ -68,7 +68,8 @@ export async function runDestinationEvaluation(
       counts[d] = { seen: legacySeen + corrSeen, denominator: legacy + corr.applied - (corr.unknown[d] ?? 0) };
     }
     const total = legacy + correlatedTotal;
-    const eligible = legacy + corr.applied;
+    // Share of correlated events whose complement arrived; separate from a destination's coverage.
+    const complementsReceived = correlatedTotal > 0 ? Number((corr.applied / correlatedTotal).toFixed(4)) : null;
     for (const m of classifyMissingDestinations(counts, cfg)) {
       const pct = Math.round(m.missingRate * 100);
       await store.insertVolumeIncident({
@@ -78,8 +79,12 @@ export async function runDestinationEvaluation(
         title: `${m.destination} não foi observado em ${pct}% dos eventos ${w.eventName} conferíveis (${m.seen} de ${m.denominator})`,
         evidence: {
           event_name: w.eventName, destination: m.destination, hour_start: w.hourStart,
-          seen: m.seen, denominator: m.denominator, unknown: corr.unknown[m.destination] ?? 0,
-          total, eligible, coverage: total > 0 ? Number((eligible / total).toFixed(4)) : 0,
+          seen: m.seen, denominator: m.denominator,
+          // Per destination: eligible are the events that could show it; the rest are unknown
+          // (ambiguous, page closed early, no complement).
+          total, eligible: m.denominator, unknown: total - m.denominator,
+          coverage: total > 0 ? Number((m.denominator / total).toFixed(4)) : 0,
+          complements_received: complementsReceived,
           missing_rate: Number(m.missingRate.toFixed(4)), max_missing_rate: cfg.max_missing_rate,
           note: 'Observed means the browser sent a request to that tool around the event, not that the tool processed it. Ad blockers or consent can also hide a destination. Events whose result is unknown (ambiguous, page closed early, no complement) are left out of the denominator.',
         },

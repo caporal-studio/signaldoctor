@@ -91,7 +91,7 @@ for (let i = 0; i < 30; i++) {
   const amb = i >= 10 && i < 15 ? ['meta'] : [];
   const c = await complement('a', p.id, ['ga4', ...meta], amb);
   const base = shift(p.job, hourA, 60_000 + i * 1_000);
-  const comp = shift(c.job, hourA, 60_000 + i * 1_000 + 2_300);
+  const comp = shift(c.job, hourA, 60_000 + i * 1_000 + 4_300);
   if (i % 2) { await run(comp); await run(base); } else { await run(base); await run(comp); }
 }
 const rowsA = (await setup.query(`SELECT state, count(*)::int n FROM destination_events WHERE project_id='loja_a' GROUP BY state`)).rows;
@@ -106,7 +106,7 @@ check('second complement for the same event_id ignored (first one stands)', dupR
 // Late complement (35 s after its base) and one from another site: both ignored.
 const late = await purchase('a', 100);
 await run(shift(late.job, hourA, 200_000));
-const lateR = await run(shift((await complement('a', late.id, ['ga4', 'meta'])).job, hourA, 235_000));
+const lateR = await run(shift((await complement('a', late.id, ['ga4', 'meta'])).job, hourA, 235_000)); // 35 s > 34 s
 const foreign = await purchase('a', 101);
 await run(shift(foreign.job, hourA, 201_000));
 const forR = await run(shift((await complement('a', foreign.id, ['ga4', 'meta'], [], false, 'https://evil.example')).job, hourA, 203_000));
@@ -144,16 +144,18 @@ const de = await runDestinationEvaluation('loja_a', pgStore, plan, new Date().to
 const incA = (await setup.query(`SELECT evidence FROM incidents WHERE project_id='loja_a' AND check_name='destination_missing'`)).rows;
 const ev = incA[0]?.evidence ?? {};
 // meta: 30 paired, 5 ambiguous → denominator 25, seen 10 → 60% missing. The late and foreign
-// events have no applied complement, so they are outside the denominator (coverage 30/32).
+// events have no applied complement, so they are outside the denominator: meta's coverage is
+// 25/32, and 30 of 32 complements arrived.
 check('destination_missing raised once, for meta only', de.flagged === 1 && incA.length === 1 && ev.destination === 'meta');
-check('alert evidence: seen 10 of 25 eligible, 5 unknown, total 32, coverage 0.9375',
-  ev.seen === 10 && ev.denominator === 25 && ev.unknown === 5 && ev.total === 32 && ev.eligible === 30 && ev.coverage === 0.9375);
+check('alert evidence: seen 10 of 25 eligible, 7 unknown of 32, coverage 0.7813, complements 0.9375',
+  ev.seen === 10 && ev.denominator === 25 && ev.eligible === 25 && ev.unknown === 7 && ev.total === 32 &&
+  ev.coverage === 0.7813 && ev.complements_received === 0.9375);
 
 // --- loja_b, hourB: 25 purchases where ga4 is ambiguous on every one, meta observed on all.
 for (let i = 0; i < 25; i++) {
   const p = await purchase('b', i);
   await run(shift(p.job, hourB, 60_000 + i * 1_000));
-  await run(shift((await complement('b', p.id, ['meta'], ['ga4'])).job, hourB, 62_000 + i * 1_000));
+  await run(shift((await complement('b', p.id, ['meta'], ['ga4'])).job, hourB, 64_000 + i * 1_000));
 }
 // And 25 where the page closed early (partial) without ga4.
 for (let i = 25; i < 50; i++) {

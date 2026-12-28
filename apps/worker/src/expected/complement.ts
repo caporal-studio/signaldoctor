@@ -1,10 +1,11 @@
 import type { DestinationComplement } from '@signaldoctor/schema';
 import { hourStart } from '../volume/slice.js';
 
-// The SDK observes for WINDOW after track(); the server allows MARGIN more for the request to
-// arrive. Both are counted between the server's own reception times, never browser clocks, so a
-// queue that processes jobs late or out of order gives the same answer.
-export const COMPLEMENT_WINDOW_MS = 2_000;
+// The SDK decides 2 x its 2 s window after track() (a later event could still own a hit before
+// then) and sends the complement; the server allows MARGIN more for the request to arrive. Both
+// are counted between the server's own reception times, never browser clocks, so a queue that
+// processes jobs late or out of order gives the same answer.
+export const COMPLEMENT_WINDOW_MS = 4_000;
 export const COMPLEMENT_MARGIN_MS = 30_000;
 export const MAX_SKEW_MS = COMPLEMENT_WINDOW_MS + COMPLEMENT_MARGIN_MS;
 

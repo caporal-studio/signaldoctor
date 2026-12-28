@@ -95,7 +95,17 @@ describe('runDestinationEvaluation', () => {
       { applied: 40, seen: { ga4: 10, meta: 40 }, unknown: { ga4: 0, meta: 0 } });
     await runDestinationEvaluation('p', s, plan, '2026-12-27T12:00:00.000Z');
     expect(incidents).toHaveLength(1);
-    expect(incidents[0].evidence).toMatchObject({ destination: 'ga4', seen: 10, denominator: 40, total: 50, eligible: 40, coverage: 0.8 });
+    expect(incidents[0].evidence).toMatchObject({ destination: 'ga4', seen: 10, denominator: 40, total: 50, eligible: 40, unknown: 10, coverage: 0.8, complements_received: 0.8 });
+  });
+  it('reports coverage per destination: eligible is that destination\'s denominator', async () => {
+    const h = '2026-12-27T10:00:00.000Z';
+    // 32 correlated, 30 complements; meta ambiguous on 5 → meta eligible 25 of 32.
+    const { s, incidents } = store([{ eventName: 'purchase_completed', hourStart: h, total: 0, correlatedTotal: 32 }],
+      { [`purchase_completed|ga4|${h}`]: 30, [`purchase_completed|meta|${h}`]: 10 },
+      { applied: 30, seen: { ga4: 30, meta: 10 }, unknown: { ga4: 0, meta: 5 } });
+    await runDestinationEvaluation('p', s, plan, '2026-12-27T12:00:00.000Z');
+    expect(incidents[0].evidence).toMatchObject({ destination: 'meta', seen: 10, denominator: 25, eligible: 25,
+      unknown: 7, total: 32, coverage: 0.7813, complements_received: 0.9375 });
   });
   it('mixes older SDK events (destinations inside the event) with correlated ones', async () => {
     const h = '2026-12-27T10:00:00.000Z';

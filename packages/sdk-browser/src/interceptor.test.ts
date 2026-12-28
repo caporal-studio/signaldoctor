@@ -101,7 +101,7 @@ describe('installInterceptor', () => {
     for (let i = 0; i < 120; i++) {
       await fetch('https://www.google-analytics.com/g/collect?en=purchase');
     }
-    // MAX_HITS is 50 in the implementation — the buffer must not grow unbounded.
-    expect(recentHits().length).toBeLessThanOrEqual(50);
+    // MAX_HITS is 100 in the implementation — the buffer must not grow unbounded.
+    expect(recentHits().length).toBeLessThanOrEqual(100);
   });
 });

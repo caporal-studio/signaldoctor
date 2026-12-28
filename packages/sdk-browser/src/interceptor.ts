@@ -4,16 +4,19 @@ import { classifyDestination } from './destinations.js';
 // still in flight when the window closes did fire. ok is only known later and may stay unset.
 export type Hit = { id: string; eventType: string | null; t: number; txn?: string | null; ok?: boolean };
 
-const MAX_HITS = 50;
+const MAX_HITS = 100;
 const buffer: Hit[] = [];
 let wrapped = false;
+// Time of the newest hit pushed out of the full buffer: an event whose window starts before it
+// may have lost hits, so its result is partial (unknown), never "missing".
+let droppedAt = -Infinity;
 
 function record(rawUrl: string, ok?: boolean): Hit | null {
   const hit = classifyDestination(rawUrl);
   if (!hit) return null;
   const h: Hit = { id: hit.id, eventType: hit.eventType, t: Date.now(), txn: hit.txn, ok };
   buffer.push(h);
-  if (buffer.length > MAX_HITS) buffer.shift();
+  if (buffer.length > MAX_HITS) droppedAt = buffer.shift()!.t;
   return h;
 }
 
@@ -77,8 +80,13 @@ export function recentHits(): Hit[] {
   return buffer.slice();
 }
 
+export function lastDroppedHitAt(): number {
+  return droppedAt;
+}
+
 // Test-only: reset module state between cases.
 export function __resetInterceptorForTest(): void {
   buffer.length = 0;
   wrapped = false;
+  droppedAt = -Infinity;
 }

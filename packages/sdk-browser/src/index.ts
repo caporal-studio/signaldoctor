@@ -1,5 +1,5 @@
 import { extractTrackingParams } from './params.js';
-import { installInterceptor, recentHits } from './interceptor.js';
+import { installInterceptor, lastDroppedHitAt, recentHits } from './interceptor.js';
 import { resolveDestinations, type Tracked } from './correlate.js';
 
 type Config = { projectId: string; token: string; endpoint: string; mode?: 'observe'; destinationWindowMs?: number };
@@ -52,11 +52,17 @@ function finish(eventId: string, partial: boolean): void {
   if (!entry || !config) return;
   pending.delete(eventId);
   clearTimeout(entry.timer);
+  const now = Date.now();
+  const w = windowMs();
   const others = [...recent, ...[...pending.values()].map((p) => p.tracked)];
-  const r = resolveDestinations(recentHits(), entry.tracked, others, windowMs());
-  recent = [...recent.filter((t) => t.t >= Date.now() - 2 * windowMs()), entry.tracked];
+  const r = resolveDestinations(recentHits(), entry.tracked, others, w, now);
+  // A competing event for one of this event's hits lies within 2w of it, and the next decision
+  // can be up to 2w later: keep 4w of history.
+  recent = [...recent.filter((t) => t.t >= now - 4 * w), entry.tracked];
+  // Hits pushed out of a full buffer may have belonged to this event: say so.
+  const lost = lastDroppedHitAt() >= entry.tracked.t - w;
   try {
-    const p = send(complementUrl(), { event_id: eventId, destinations: r.destinations, ambiguous: r.ambiguous, partial }, partial);
+    const p = send(complementUrl(), { event_id: eventId, destinations: r.destinations, ambiguous: r.ambiguous, partial: partial || lost }, partial);
     if (p) void Promise.resolve(p).catch(() => {});
   } catch { /* the complement is best effort; a missing one is "unknown", not "missing" */ }
 }
@@ -87,7 +93,8 @@ export const SignalDoctor = {
     const orderId = props.order_id === undefined || props.order_id === null ? undefined : String(props.order_id);
     // Destinations are matched by event_name (GA4 en=purchase, Meta ev=Purchase), not event_type.
     const tracked: Tracked = { eventId, eventName, orderId, t };
-    pending.set(eventId, { tracked, timer: setTimeout(() => finish(eventId, false), windowMs()) });
+    // Decide at 2 x window: by then no later event can still claim one of this event's hits.
+    pending.set(eventId, { tracked, timer: setTimeout(() => finish(eventId, false), 2 * windowMs()) });
     const event = {
       event_name: eventName,
       event_type: eventType,

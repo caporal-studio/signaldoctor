@@ -56,13 +56,13 @@ describe('decideComplement', () => {
     expect(decideComplement(row(0, null)).kind).toBe('wait');
     expect(decideComplement(row(null, 0)).kind).toBe('wait');
   });
-  it('applies within 2 s + 30 s of the base, in either order', () => {
-    expect(decideComplement(row(0, 32_000)).kind).toBe('apply');
-    expect(decideComplement(row(32_000, 0)).kind).toBe('apply');
+  it('applies within 4 s + 30 s of the base, in either order', () => {
+    expect(decideComplement(row(0, 34_000)).kind).toBe('apply');
+    expect(decideComplement(row(34_000, 0)).kind).toBe('apply');
   });
   it('ignores a complement past the window, and a base that came too late after it', () => {
-    expect(decideComplement(row(0, 32_001))).toEqual({ kind: 'ignore', reason: 'late' });
-    expect(decideComplement(row(32_001, 0))).toEqual({ kind: 'ignore', reason: 'base_late' });
+    expect(decideComplement(row(0, 34_001))).toEqual({ kind: 'ignore', reason: 'late' });
+    expect(decideComplement(row(34_001, 0))).toEqual({ kind: 'ignore', reason: 'base_late' });
   });
   it('ignores a complement from another origin, or with none, when the base had one', () => {
     expect(decideComplement(row(0, 2_000, ORIGIN, 'https://evil.example'))).toEqual({ kind: 'ignore', reason: 'origin_mismatch' });

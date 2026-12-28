@@ -126,17 +126,20 @@ worker isolation (`scripts/e2e-multi-project.mts`, run instructions at the top o
   "Observed" means the browser sent a request to that tool around the event; it does not show
   that the tool processed it.
 - **How the SDK pairs a request with an event:** `track()` sends the event at once, with a random
-  `event_id` (UUID v4). The SDK then watches for 2 seconds before and after the call and sends one
-  short complement with the same `event_id` listing the tools it saw (or, if the page closes
-  first, a partial one by beacon). A request that carries a transaction id (GA4 `transaction_id`,
-  Meta `order_id`) counts only for the event with that `order_id`; an untagged request counts only
-  when exactly one event could own it, otherwise that tool is "unknown" for those events. Both
+  `event_id` (UUID v4). The SDK looks at requests fired 2 seconds before and after the call and, 4
+  seconds after it (when no later event can still claim one of those requests), sends one short
+  complement with the same `event_id` listing the tools it saw. If the page closes first it sends
+  a partial one by beacon, where untagged requests stay "unknown". A request that carries a
+  transaction id (GA4 `transaction_id`, Meta `order_id`) counts only for the event with that same
+  `order_id`, and is "unknown" for an event without one; an untagged request counts only when
+  exactly one event could own it, otherwise that tool is "unknown" for those events. Both
   requests are simple (`text/plain`, public token in the body, never in the URL; a backend token
   in a body is refused). The worker accepts one complement per `event_id`, only from the event's
-  Origin and only within 32 s of the event by server reception time, in either order. An hour is
+  Origin and only within 34 s of the event by server reception time, in either order. An hour is
   judged 2 minutes after the last complement could arrive; events whose result is unknown, or
-  whose complement never came, are left out of the denominator, and the alert shows total,
-  eligible and coverage. Events from an older SDK (destinations inside the event) still count.
+  whose complement never came, are left out of the denominator. The alert shows, for that tool,
+  total, eligible (its denominator), unknown and coverage (eligible / total), and separately the
+  share of complements received. Events from an older SDK (destinations inside the event) still count.
   Only tool names are stored (`destination_events`, `db/init/014_destination_events.sql`).
 
 `scripts/e2e-setup-features.mts` checks all of this against a real Postgres as the app role, and
