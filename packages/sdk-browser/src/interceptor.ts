@@ -1,16 +1,20 @@
 import { classifyDestination } from './destinations.js';
 
-export type Hit = { id: string; eventType: string | null; t: number; ok?: boolean };
+// t is when the page FIRED the request (the call), not when the response came back: a GA4 call
+// still in flight when the window closes did fire. ok is only known later and may stay unset.
+export type Hit = { id: string; eventType: string | null; t: number; txn?: string | null; ok?: boolean };
 
 const MAX_HITS = 50;
 const buffer: Hit[] = [];
 let wrapped = false;
 
-function record(rawUrl: string, ok?: boolean): void {
+function record(rawUrl: string, ok?: boolean): Hit | null {
   const hit = classifyDestination(rawUrl);
-  if (!hit) return;
-  buffer.push({ id: hit.id, eventType: hit.eventType, t: Date.now(), ok });
+  if (!hit) return null;
+  const h: Hit = { id: hit.id, eventType: hit.eventType, t: Date.now(), txn: hit.txn, ok };
+  buffer.push(h);
   if (buffer.length > MAX_HITS) buffer.shift();
+  return h;
 }
 
 // Coerce the many request-target shapes (string | URL | Request) to a URL string, safely.
@@ -28,14 +32,18 @@ export function installInterceptor(): void {
   if (typeof fetch === 'function') {
     const original = fetch;
     globalThis.fetch = function (this: unknown, ...args: Parameters<typeof fetch>) {
+      let hit: Hit | null = null;
+      try { hit = record(urlOf(args[0])); } catch { /* observation must never affect the call */ }
       const p = original.apply(this, args);
       try {
-        const url = urlOf(args[0]);
-        Promise.resolve(p).then(
-          (res) => { try { record(url, (res as Response)?.ok); } catch { /* ignore */ } },
-          () => { try { record(url, false); } catch { /* ignore */ } },
-        );
-      } catch { /* observation must never affect the call */ }
+        if (hit) {
+          const h = hit;
+          Promise.resolve(p).then(
+            (res) => { h.ok = (res as Response)?.ok; },
+            () => { h.ok = false; },
+          );
+        }
+      } catch { /* ignore */ }
       return p;
     } as typeof fetch;
   }

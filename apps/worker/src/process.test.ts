@@ -50,6 +50,9 @@ function fakeStore(prior: { order_id: string; received_at: string } | null): {
     recordEventDestinations: async () => {},
     recordDestinationWindow: async () => {},
     pruneEventDestinations: async () => {},
+    upsertDestinationBase: async () => null,
+    upsertDestinationComplement: async () => { throw new Error('not used'); },
+    settleDestinationEvent: async () => false,
   };
   return { store, incidents, lookups };
 }
@@ -120,5 +123,31 @@ describe('processEvent', () => {
     await processEvent(job, store, { events: {}, webhooks: {} });
     expect(calls).toHaveLength(1);
     expect(calls[0].destinations.sort()).toEqual(['ga4', 'meta']);
+  });
+
+  it('hands a browser event with an event_id to the complement pairing, not to the legacy count', async () => {
+    const bases: string[] = [];
+    const windows: { correlated?: boolean }[] = [];
+    const legacy: string[][] = [];
+    const { store } = fakeStore(null);
+    let seen = false;
+    store.upsertDestinationBase = async (i) => {
+      bases.push(i.eventId);
+      if (seen) return null; // a replay of the same event_id
+      seen = true;
+      return { eventName: i.eventName, hourStart: i.hourStart, baseReceivedAt: i.receivedAt, baseOrigin: i.origin ?? null,
+        complementReceivedAt: null, complementOrigin: null, observed: [], state: 'pending' };
+    };
+    store.recordDestinationWindow = async (i) => { windows.push({ correlated: i.correlated }); };
+    store.recordEventDestinations = async (i) => { legacy.push(i.destinations); };
+    const withExpected: TrackingPlan = { ...plan, events: { ...plan.events, purchase_completed: {
+      ...plan.events.purchase_completed, expected_destinations: { destinations: ['ga4'], max_missing_rate: 0.3, min_events: 20 } } } };
+    const id = '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90';
+    const ev = { ...job, origin: 'https://shop-a.com', event: { ...job.event, source: 'browser', event_id: id, destination: ['ga4'] } } as EventJob;
+    await processEvent(ev, store, withExpected);
+    await processEvent(ev, store, withExpected);
+    expect(bases).toEqual([id, id]);
+    expect(windows).toEqual([{ correlated: true }]); // the replay is not counted
+    expect(legacy).toEqual([]); // destinations come from the complement, never from the event body
   });
 });

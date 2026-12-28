@@ -84,3 +84,22 @@ describe('agnostic custom fields', () => {
     }
   });
 });
+
+describe('event_id and destination complement', () => {
+  const id = '3f2a9c1e-5b7d-4e8a-9c21-7d4e5f6a8b90';
+  it('accepts a v4 UUID event_id and refuses anything else', async () => {
+    const { isEventId } = await import('./index.js');
+    expect(isEventId(id)).toBe(true);
+    for (const bad of ['1', 'abc', '3f2a9c1e-5b7d-1e8a-9c21-7d4e5f6a8b90', `${id}x`, 42]) expect(isEventId(bad)).toBe(false);
+    expect(validateEvent({ ...validPurchase, event_id: 'seq-1' }).success).toBe(false);
+    expect(validateEvent({ ...validPurchase, event_id: id }).success).toBe(true);
+  });
+  it('validates a complement: known destinations only, de-duplicated, no unknown keys', async () => {
+    const { validateComplement } = await import('./index.js');
+    const ok = validateComplement({ event_id: id, destinations: ['ga4', 'ga4'], ambiguous: ['ga4', 'meta'] });
+    expect(ok.success && ok.data).toEqual({ event_id: id, destinations: ['ga4'], ambiguous: ['meta'], partial: false });
+    expect(validateComplement({ event_id: id, destinations: ['evil'] }).success).toBe(false);
+    expect(validateComplement({ event_id: id, destinations: [], project_id: 'other' }).success).toBe(false);
+    expect(validateComplement({ event_id: '1', destinations: [] }).success).toBe(false);
+  });
+});

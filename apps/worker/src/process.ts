@@ -9,8 +9,9 @@ import { windowStart, isFieldMissing } from './fieldstats/bucket.js';
 import { hourStart } from './volume/slice.js';
 import { sanitizeDestinations } from './destinations.js';
 import { storableEvent } from './privacy.js';
+import { recordComplementBase, type ComplementStore } from './expected/complement.js';
 
-export type EventJob = { projectId: string; event: CanonicalEvent; receivedAt: string };
+export type EventJob = { projectId: string; event: CanonicalEvent; receivedAt: string; origin?: string };
 
 export type IncidentRow = {
   projectId: string;
@@ -55,9 +56,10 @@ export type Store = {
   pruneVolumeData(projectId: string, olderThanDays: number): Promise<void>;
   recordEventDestinations(input: { projectId: string; eventName: string; hourStart: string; destinations: string[] }): Promise<void>;
   pruneEventDestinations(projectId: string, olderThanDays: number): Promise<void>;
-  // Counts a browser event of an event with expected_destinations into its hour (denominator).
-  recordDestinationWindow(input: { projectId: string; eventName: string; hourStart: string }): Promise<void>;
-};
+  // Counts a browser event of an event with expected_destinations into its hour. correlated: the
+  // event has an event_id, so its destinations come from the complement (destination_events).
+  recordDestinationWindow(input: { projectId: string; eventName: string; hourStart: string; correlated?: boolean }): Promise<void>;
+} & ComplementStore;
 
 export async function processEvent(
   job: EventJob,
@@ -94,18 +96,33 @@ export async function processEvent(
     });
   }
 
+  // A browser event with an event_id gets its destinations later, from the SDK's complement.
+  // A replayed event_id (same id twice) is not counted again.
+  const eventIdFromPage = job.event.source !== 'backend' ? job.event.event_id : undefined;
+  let correlated = false;
+  if (eventIdFromPage) {
+    const r = await recordComplementBase(
+      { projectId: job.projectId, eventId: eventIdFromPage, eventName: job.event.event_name, receivedAt: job.receivedAt, origin: job.origin },
+      store,
+    );
+    correlated = r.recorded;
+  }
+
   // Expected destinations: count every browser event of such an event, reached or not.
-  if (monSpec?.expected_destinations && job.event.source !== 'backend') {
+  if (monSpec?.expected_destinations && job.event.source !== 'backend' && (!eventIdFromPage || correlated)) {
     await store.recordDestinationWindow({
       projectId: job.projectId,
       eventName: job.event.event_name,
       hourStart: hourStart(job.receivedAt),
+      correlated,
     });
   }
 
-  // Destination visibility: record which analytics tools this browser event reached.
-  // SDK-driven (not a plan opt-in) → guarded by a non-empty, sanitized destination[].
-  const destinations = sanitizeDestinations((job.event as unknown as { destination?: unknown }).destination);
+  // Destination visibility for events without an event_id (older SDKs): the destinations come in
+  // the event itself. SDK-driven (not a plan opt-in) → guarded by a non-empty, sanitized destination[].
+  const destinations = eventIdFromPage
+    ? []
+    : sanitizeDestinations((job.event as unknown as { destination?: unknown }).destination);
   if (destinations.length > 0) {
     await store.recordEventDestinations({
       projectId: job.projectId,

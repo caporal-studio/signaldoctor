@@ -63,8 +63,10 @@ The browser SDK transparently wraps `fetch`/`XHR`/`sendBeacon` — **observing, 
 (if SignalDoctor fails, your tags are untouched) — to report *which* analytics tools each browser
 event actually reached: GA4, Meta, TikTok, Google Ads, Pinterest. If the Meta pixel fired but the
 GA4 tag failed, you see it per event on the **`/destinations`** screen. v1 shows only what was
-observed (an absent destination is not, by itself, a failure — it could be adblock/consent); an
-"expected vs. missing" alert is a planned follow-up.
+observed (an absent destination is not, by itself, a failure — it could be adblock/consent).
+With `expected_destinations` in the plan, `destination_missing` flags a tool observed on too few
+of the events that could show it; see [`docs/MULTI_PROJECT.md`](./docs/MULTI_PROJECT.md) for how
+the SDK pairs requests with events and what is left out of the count.
 
 ## Guides
 

@@ -33,3 +33,40 @@ export function correlateDestinations(buffer: Hit[], eventType: string, now: num
   }
   return [...ids];
 }
+
+// A browser event waiting for its destination complement.
+export type Tracked = { eventId: string; eventName: string; orderId?: string; t: number };
+
+export type Resolution = { destinations: string[]; ambiguous: string[] };
+
+// Which destinations a tracked event's matching hits reached, using hits fired from windowMs
+// before to windowMs after track(). A hit that carries a transaction id counts only for the event
+// with that order id. A hit without one counts only if exactly one tracked event of the same type
+// could own it; otherwise that destination is ambiguous for this event: never attributed to every
+// candidate, and never counted as missing.
+export function resolveDestinations(buffer: Hit[], event: Tracked, others: Tracked[], windowMs: number): Resolution {
+  const seen = new Set<string>();
+  const unsure = new Set<string>();
+  for (const h of buffer) {
+    if (h.t < event.t - windowMs || h.t > event.t + windowMs) continue;
+    if (!matchesType(h.eventType, event.eventName)) continue;
+    if (h.txn) {
+      if (event.orderId !== undefined) {
+        if (h.txn === String(event.orderId)) seen.add(h.id);
+        continue;
+      }
+      // The hit names an order but this event has none: owned only if no other event could be it.
+    }
+    const owners = others.filter(
+      (o) =>
+        o.eventId !== event.eventId &&
+        matchesType(h.eventType, o.eventName) &&
+        h.t >= o.t - windowMs &&
+        h.t <= o.t + windowMs &&
+        !(h.txn && o.orderId !== undefined && h.txn !== String(o.orderId)),
+    );
+    if (owners.length === 0) seen.add(h.id);
+    else unsure.add(h.id);
+  }
+  return { destinations: [...seen], ambiguous: [...unsure].filter((d) => !seen.has(d)) };
+}

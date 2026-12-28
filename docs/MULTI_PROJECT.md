@@ -123,8 +123,25 @@ worker isolation (`scripts/e2e-multi-project.mts`, run instructions at the top o
 - **Expected destinations:** in the plan, `expected_destinations: { destinations: [ga4, meta],
   max_missing_rate: 0.3, min_events: 20 }` on an event raises `destination_missing` for each
   closed hour in which a tool was observed on fewer than 70% of at least 20 browser events.
+  "Observed" means the browser sent a request to that tool around the event; it does not show
+  that the tool processed it.
+- **How the SDK pairs a request with an event:** `track()` sends the event at once, with a random
+  `event_id` (UUID v4). The SDK then watches for 2 seconds before and after the call and sends one
+  short complement with the same `event_id` listing the tools it saw (or, if the page closes
+  first, a partial one by beacon). A request that carries a transaction id (GA4 `transaction_id`,
+  Meta `order_id`) counts only for the event with that `order_id`; an untagged request counts only
+  when exactly one event could own it, otherwise that tool is "unknown" for those events. Both
+  requests are simple (`text/plain`, public token in the body, never in the URL; a backend token
+  in a body is refused). The worker accepts one complement per `event_id`, only from the event's
+  Origin and only within 32 s of the event by server reception time, in either order. An hour is
+  judged 2 minutes after the last complement could arrive; events whose result is unknown, or
+  whose complement never came, are left out of the denominator, and the alert shows total,
+  eligible and coverage. Events from an older SDK (destinations inside the event) still count.
+  Only tool names are stored (`destination_events`, `db/init/014_destination_events.sql`).
 
-`scripts/e2e-setup-features.mts` checks all of this against a real Postgres as the app role.
+`scripts/e2e-setup-features.mts` checks all of this against a real Postgres as the app role, and
+`scripts/e2e-destination-correlation.mts` checks the pairing (both orders, duplicates, late,
+other Origin, other project, ambiguous and partial results, no early alert, retention).
 
 ## Row-level security (second wall between projects)
 

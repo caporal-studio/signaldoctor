@@ -1,6 +1,7 @@
 import { Worker } from 'bullmq';
 import { processEvent, type EventJob } from './process.js';
 import { pgStore, listActiveProjects, fetchStoredPlan } from './db.js';
+import { processComplement } from './expected/complement.js';
 import { createLivePlans } from '@signaldoctor/tracking-plan';
 import { runSweep } from './reconcile/sweep.js';
 import { runFieldEvaluation } from './fieldstats/evaluate.js';
@@ -25,9 +26,14 @@ await live.refresh();
 const planFor = live.planFor;
 const mode = process.env.MULTI_PROJECT === 'true' ? 'multi-project' : 'single-project';
 
-const worker = new Worker<EventJob>(
+type QueueJob = EventJob | ({ kind: 'complement' } & Parameters<typeof processComplement>[0]);
+const worker = new Worker<QueueJob>(
   QUEUE_NAME,
-  async (job) => processEvent(job.data, pgStore, planFor(job.data.projectId)),
+  async (job) => {
+    const data = job.data;
+    if ('kind' in data && data.kind === 'complement') return processComplement(data, pgStore);
+    return processEvent(data as EventJob, pgStore, planFor(data.projectId));
+  },
   { connection: { url: process.env.REDIS_URL ?? 'redis://localhost:6379' } },
 );
 

@@ -5,6 +5,7 @@ import type { FieldEvalStore } from './fieldstats/evaluate.js';
 import type { VolumeEvalStore } from './volume/evaluate.js';
 import type { DestinationEvalStore } from './expected/evaluate.js';
 import type { NotifyStore } from './alerts/notify.js';
+import type { DestinationRow } from './expected/complement.js';
 import { MAX_ATTEMPTS } from './alerts/notify.js';
 
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
@@ -61,6 +62,20 @@ export async function listActiveProjects(): Promise<string[]> {
 export async function fetchStoredPlan(projectId: string): Promise<string | null> {
   const { rows } = await scoped(projectId, `SELECT yaml FROM project_plans WHERE project_id = $1`, [projectId]);
   return rows[0]?.yaml ?? null;
+}
+
+function destinationRow(r: pg.QueryResultRow): DestinationRow {
+  const iso = (v: unknown) => (v ? new Date(v as string).toISOString() : null);
+  return {
+    eventName: r.event_name ?? null,
+    hourStart: iso(r.hour_start),
+    baseReceivedAt: iso(r.base_received_at),
+    baseOrigin: r.base_origin ?? null,
+    complementReceivedAt: iso(r.complement_received_at),
+    complementOrigin: r.complement_origin ?? null,
+    observed: r.observed ?? [],
+    state: r.state,
+  };
 }
 
 export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore & DestinationEvalStore & NotifyStore = {
@@ -376,17 +391,90 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore & De
   },
 
   async recordDestinationWindow(input) {
+    const col = input.correlated ? 'correlated_total' : 'total';
     await scoped(input.projectId,
-      `INSERT INTO destination_windows (project_id, event_name, hour_start, total) VALUES ($1,$2,$3,1)
-       ON CONFLICT (project_id, event_name, hour_start) DO UPDATE SET total = destination_windows.total + 1`,
+      `INSERT INTO destination_windows (project_id, event_name, hour_start, ${col}) VALUES ($1,$2,$3,1)
+       ON CONFLICT (project_id, event_name, hour_start) DO UPDATE SET ${col} = destination_windows.${col} + 1`,
       [input.projectId, input.eventName, input.hourStart]);
   },
 
   async listUnevaluatedDestinationWindows(projectId) {
     const { rows } = await scoped(projectId,
-      `SELECT event_name, hour_start, total FROM destination_windows
+      `SELECT event_name, hour_start, total, correlated_total FROM destination_windows
        WHERE project_id = $1 AND evaluated = false ORDER BY hour_start`, [projectId]);
-    return rows.map((r) => ({ eventName: r.event_name, hourStart: new Date(r.hour_start).toISOString(), total: Number(r.total) }));
+    return rows.map((r) => ({
+      eventName: r.event_name, hourStart: new Date(r.hour_start).toISOString(),
+      total: Number(r.total), correlatedTotal: Number(r.correlated_total ?? 0),
+    }));
+  },
+
+  async getCorrelatedStats(projectId, eventName, hourStart, destinations) {
+    const { rows } = await scoped(projectId,
+      `SELECT d.destination,
+              count(*) FILTER (WHERE e.state = 'applied')::int AS applied,
+              count(*) FILTER (WHERE e.state = 'applied' AND d.destination = ANY (e.observed))::int AS seen,
+              count(*) FILTER (WHERE e.state = 'applied' AND NOT (d.destination = ANY (e.observed))
+                                AND (d.destination = ANY (e.ambiguous) OR e.partial))::int AS unknown
+         FROM unnest($4::text[]) AS d(destination)
+         LEFT JOIN destination_events e
+           ON e.project_id = $1 AND e.event_name = $2 AND e.hour_start = $3 AND e.base_received_at IS NOT NULL
+        GROUP BY d.destination`,
+      [projectId, eventName, hourStart, destinations]);
+    const seen: Record<string, number> = {};
+    const unknown: Record<string, number> = {};
+    let applied = 0;
+    for (const r of rows) {
+      seen[r.destination] = Number(r.seen);
+      unknown[r.destination] = Number(r.unknown);
+      applied = Math.max(applied, Number(r.applied));
+    }
+    return { applied, seen, unknown };
+  },
+
+  async upsertDestinationBase(i) {
+    const { rows } = await scoped(i.projectId,
+      `INSERT INTO destination_events (project_id, event_id, event_name, hour_start, base_received_at, base_origin)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (project_id, event_id) DO UPDATE
+         SET event_name = EXCLUDED.event_name, hour_start = EXCLUDED.hour_start,
+             base_received_at = EXCLUDED.base_received_at, base_origin = EXCLUDED.base_origin
+         WHERE destination_events.base_received_at IS NULL
+       RETURNING *`,
+      [i.projectId, i.eventId, i.eventName, i.hourStart, i.receivedAt, i.origin ?? null]);
+    return rows[0] ? destinationRow(rows[0]) : null;
+  },
+
+  async upsertDestinationComplement(i) {
+    const c = i.complement;
+    const { rows } = await scoped(i.projectId,
+      `INSERT INTO destination_events (project_id, event_id, complement_received_at, complement_origin, observed, ambiguous, partial)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (project_id, event_id) DO UPDATE SET
+         extra_complements = destination_events.extra_complements
+           + CASE WHEN destination_events.complement_received_at IS NULL THEN 0 ELSE 1 END,
+         complement_origin = CASE WHEN destination_events.complement_received_at IS NULL
+           THEN EXCLUDED.complement_origin ELSE destination_events.complement_origin END,
+         observed = CASE WHEN destination_events.complement_received_at IS NULL
+           THEN EXCLUDED.observed ELSE destination_events.observed END,
+         ambiguous = CASE WHEN destination_events.complement_received_at IS NULL
+           THEN EXCLUDED.ambiguous ELSE destination_events.ambiguous END,
+         partial = CASE WHEN destination_events.complement_received_at IS NULL
+           THEN EXCLUDED.partial ELSE destination_events.partial END,
+         complement_received_at = COALESCE(destination_events.complement_received_at, EXCLUDED.complement_received_at)
+       RETURNING *`,
+      [i.projectId, c.event_id, i.receivedAt, i.origin ?? null, c.destinations, c.ambiguous, c.partial]);
+    const r = rows[0];
+    // A second complement for the same event only bumps extra_complements; the first one stands.
+    const first = Number(r.extra_complements) === 0;
+    return { row: destinationRow(r), first };
+  },
+
+  async settleDestinationEvent(projectId, eventId, state, reason) {
+    const { rows } = await scoped(projectId,
+      `UPDATE destination_events SET state = $3, ignored_reason = $4
+        WHERE project_id = $1 AND event_id = $2 AND state = 'pending' RETURNING event_id`,
+      [projectId, eventId, state, reason ?? null]);
+    return rows.length > 0;
   },
 
   async getDestinationCount(projectId, eventName, destination, hourStart) {
@@ -410,6 +498,12 @@ export const pgStore: Store & SweepStore & FieldEvalStore & VolumeEvalStore & De
     );
     await scoped(projectId,
       `DELETE FROM destination_windows WHERE project_id=$1 AND hour_start < (now() - ($2 || ' days')::interval)`,
+      [projectId, String(olderThanDays)],
+    );
+    // Complements whose base never arrived have no hour; they expire by reception time.
+    await scoped(projectId,
+      `DELETE FROM destination_events WHERE project_id=$1
+         AND COALESCE(hour_start, complement_received_at) < (now() - ($2 || ' days')::interval)`,
       [projectId, String(olderThanDays)],
     );
   },

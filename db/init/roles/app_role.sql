@@ -11,7 +11,8 @@ GRANT USAGE ON SCHEMA public TO signaldoctor_app;
 -- Data tables: rows are limited by row-level security.
 GRANT SELECT, INSERT, UPDATE, DELETE ON
   events, incidents, reconciliations, project_settings, discovered_events,
-  field_stats, hourly_event_counts, volume_baseline, event_destinations, destination_windows
+  field_stats, hourly_event_counts, volume_baseline, event_destinations, destination_windows,
+  destination_events
   TO signaldoctor_app;
 -- Dashboard-edited plans: written by editors, history is append-only.
 GRANT SELECT, INSERT, UPDATE ON project_plans TO signaldoctor_app;
