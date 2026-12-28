@@ -1,4 +1,4 @@
-// Synthetic detection gate (criterion agreed with Dory in the operations panel, 27/12/2026):
+// Synthetic detection gate (acceptance criterion agreed in review, 27/12/2026):
 // 1,000 paid orders, 500 per store; per store 25 with no browser event (absent), 25 with the
 // browser event delayed inside the window, 450 complete. Pass when, after the window:
 //   - at least 48/50 absent orders are flagged (reconcile_orphan_backend);

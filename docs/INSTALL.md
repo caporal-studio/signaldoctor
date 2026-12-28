@@ -98,6 +98,22 @@ event fired twice, one of the most common real-world tracking bugs (double
   SignalDoctor records the event name, how many times it showed up, and the
   union of fields it carried, so you can see what's actually flowing through
   your stack and copy the useful ones into your YAML plan.
+- **Field Health** (`/field-health`) — for fields listed in `monitor_fields`, the missing rate
+  per time window, where a `field_break` shows up as a jump.
+- **Volume** (`/volume`) — hourly counts next to the learned baseline for each weekday and
+  hour, with drops highlighted.
+- **Destinations** (`/destinations`) — which analytics tools (GA4, Meta, TikTok, Google Ads,
+  Pinterest) the browser sent a request to for each event, as observed by the SDK. It shows
+  that the tag fired, not that the tool processed the event.
+- **Tracking plan** (`/plan`) — the plan in use; editors and admins can edit it here, with
+  history, and the services pick it up without a restart.
+- **Install** (`/install`) — the one-line snippet for the site, the webhook URLs, and whether
+  events are arriving.
+- **Alerts** (`/alerts`) — the Slack incoming webhook and the minimum severity to send
+  (`medium`, `high` or `critical`); admins only.
+
+Every incident type is listed in the [README](../README.md#what-it-detects), and every plan key
+in [TRACKING_PLAN.md](./TRACKING_PLAN.md).
 
 ## The 3-source model: why this isn't just another GA4
 
@@ -118,10 +134,11 @@ frontend tracking layer is broken.
 The browser/GTM side, by contrast, is treated as the **fragile signal being
 measured**, not something depended on. When SignalDoctor sees a backend
 webhook for an order but no matching browser event ever arrives, that
-*absence* is itself the diagnosis: the sale really happened, but GA4 (or
-whatever pixel you're running) most likely missed it. That's the
-`reconcile_orphan_backend` incident — proof, backed by an independent
-witness, that your frontend tracking dropped a real conversion. See
+*absence* is itself the diagnosis: the sale really happened, but no browser
+event reached SignalDoctor for it. That's the `reconcile_orphan_backend`
+incident. It points to a frontend tracking failure on that order, backed by an
+independent witness; it does not by itself prove what GA4 or your pixels
+recorded, which SignalDoctor does not read. See
 [`docs/ECOMMERCE.md`](./ECOMMERCE.md) for how to wire this up end to end.
 
 ## Next steps
