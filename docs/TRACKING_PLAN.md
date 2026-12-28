@@ -43,7 +43,7 @@ privacy:       # optional
 | `monitor_fields` | list | none | Watches the missing rate of fields over time (below). |
 | `window_minutes` | integer | `15` | Window size for `monitor_fields`. |
 | `monitor_volume` | object | none | Learns the normal hourly volume and flags drops (below). |
-| `expected_destinations` | object | none | Analytics tools this event must reach (below). |
+| `expected_destinations` | object | none | Analytics tools the browser must send this event to (below). |
 
 ### `reconcile`
 
@@ -89,6 +89,12 @@ with at least `min_events` browser events, a destination missing from more than
 `max_missing_rate` of them raises `destination_missing`. A missing destination alone is not a
 failure (ad blockers and consent remove some), which is why it works on rates.
 
+"Observed" means the browser sent the request to that tool around the event. It does not show
+that GA4 or Meta received, processed or attributed it. Today the SDK reads the destinations once,
+when `track()` runs, so a tag that fires after `track()` is not counted; a fix that keeps
+observing for a short window is in progress, and until it lands this alert can raise false
+positives on pages where the analytics tags fire after SignalDoctor.
+
 ## `webhooks.<source>`
 
 ```yaml
@@ -113,6 +119,8 @@ webhooks:
 ## `privacy.browser_fields`
 
 `all` (default) keeps every field a browser event carries. `declared` keeps only the canonical
-fields plus the fields the plan names for that event (`required`, `match_key`, `compare`,
-`monitor_fields`), so personal data a page happens to send is never stored. Backend events are
-already reduced to the webhook `map`.
+fields (such as `page_url`, `referrer`, UTM parameters and click IDs) plus the fields the plan
+names for that event (`required`, `match_key`, `compare`, `monitor_fields`). It is data
+minimization, not anonymization: a page URL or a declared field such as `email` can still carry
+personal data, so declare only what each check needs. Backend events are already reduced to the
+webhook `map`.

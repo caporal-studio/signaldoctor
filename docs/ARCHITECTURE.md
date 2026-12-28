@@ -54,8 +54,8 @@ separate modules (`db.ts`, `evaluate.ts`).
 ## Browser SDK
 
 `packages/sdk-browser` wraps `fetch`, `XMLHttpRequest` and `sendBeacon` to observe which
-analytics endpoints (GA4, Meta, TikTok, Google Ads, Pinterest) each event reached. It only
-observes: requests go out unchanged, and an error inside the SDK is swallowed so it never breaks
+analytics endpoints (GA4, Meta, TikTok, Google Ads, Pinterest) the browser sent a request to
+around each event. That shows a tag fired, not that the tool processed it. It only observes: requests go out unchanged, and an error inside the SDK is swallowed so it never breaks
 the page. `loader.ts` is the queue-based one-line install served at `/sdk.js`.
 
 ## Multi-project isolation

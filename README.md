@@ -21,12 +21,12 @@ infrastructure. It runs this same code.
 | Contract | `missing_required_field` | An event arrived without a field your plan requires. |
 | Contract over time | `field_break` | A field that used to be present started missing after a moment, such as a deploy. |
 | Duplicates | `duplicate_event` | The same event fired twice from the same source. |
-| Reconciliation | `reconcile_orphan_backend` | A real order exists in the backend, but the browser never reported it. |
+| Reconciliation | `reconcile_orphan_backend` | A paid order exists in the backend, but SignalDoctor observed no browser event for it. |
 | Reconciliation | `reconcile_field_mismatch` | Backend and browser disagree on a field (value, currency, email...). |
 | Reconciliation | `reconcile_orphan_browser` | A browser conversion with no backend order, a possible inflated conversion (opt-in). |
 | Reconciliation | `reconcile_late_browser` | The browser event arrived after the window; the earlier orphan is closed and marked late. |
 | Volume baseline | `volume_drop` | An event's hourly volume fell far below what is normal for that weekday and hour. |
-| Destinations | `destination_missing` | Too many events stopped reaching an analytics tool you expect (GA4, Meta, TikTok...). |
+| Destinations | `destination_missing` | For too many events, the browser no longer sent the request to an analytics tool you expect (GA4, Meta, TikTok...). |
 
 Incidents can also be sent to Slack through a per-project incoming webhook.
 
@@ -81,15 +81,17 @@ order webhooks (WooCommerce, Shopify or any other platform).
   in the dashboard; the collector and the worker pick it up within 15 seconds, with no restart.
 - **Three detection modes** that reinforce each other: contract, backend-to-browser
   reconciliation, and an evolving volume baseline per weekday and hour.
-- **Per-destination visibility.** The SDK reports which analytics tools each browser event
-  reached; expected destinations raise `destination_missing` when too many go missing.
+- **Per-destination visibility.** The SDK records which analytics tools the browser sent a request
+  to for each event; expected destinations raise `destination_missing` when too many are missing.
+  This shows that a tag fired, not that GA4 or Meta processed or attributed the event.
 - **Agnostic e-commerce webhooks** with per-source shared secrets or HMAC signatures, a
   paid-status filter and type coercion. No per-platform code.
 - **Multi-project mode.** One install serves many stores, isolated by Postgres row-level
   security and a non-privileged app role.
 - **Dashboard login and roles:** viewer, editor and admin.
-- **Privacy control.** `privacy.browser_fields: declared` keeps only the browser fields your plan
-  declares.
+- **Data minimization.** `privacy.browser_fields: declared` keeps only the canonical fields and the
+  fields your plan names. It reduces what is stored; it does not anonymize, since page URLs and
+  declared fields can still carry personal data.
 - **Event discovery.** Undeclared events are recorded with their observed fields, so nothing
   arrives unnoticed.
 

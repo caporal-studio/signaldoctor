@@ -28,8 +28,10 @@ not something it depends on to know what happened. If you wire up only the
 backend webhook, SignalDoctor already knows every order that occurred. If you
 also wire up the browser SDK, SignalDoctor can compare the two and tell you
 exactly where they diverge. A missing browser event, next to a real backend
-order, isn't a gap in SignalDoctor's data — it *is* the finding: your
-frontend tracking failed to capture a real conversion.
+order, isn't a gap in SignalDoctor's data — it *is* the finding: the
+browser tag that reports to SignalDoctor did not fire for a real conversion. It
+is strong evidence that the other tags on the same page failed too, but it does
+not prove what GA4 or Meta recorded.
 
 | Side | Required? | What it proves |
 |---|---|---|

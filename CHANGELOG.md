@@ -19,7 +19,8 @@ the milestones merged into `main`, newest first, plus the work not yet merged un
 - Slack alerts through a per-project incoming webhook, stored encrypted, sent once with retries.
 - WooCommerce-grade webhooks: HMAC signature check, `accept_when` paid-status filter, type
   coercion of `order_id`, `value` and `currency`.
-- `privacy.browser_fields: declared` drops undeclared browser fields before storage.
+- `privacy.browser_fields: declared` drops undeclared browser fields before storage (data
+  minimization; canonical and declared fields are kept).
 - `reconcile_late_browser`: a browser event that arrives after the window closes the earlier
   orphan and is reported as late.
 - End-to-end scripts against a real Postgres and a recorded synthetic detection gate
@@ -41,7 +42,7 @@ the milestones merged into `main`, newest first, plus the work not yet merged un
 
 ### Added
 - Browser SDK interceptor for `fetch`, XHR and `sendBeacon` that records which analytics
-  destinations each event reached, without changing the requests.
+  destinations the browser sent each event to, without changing the requests.
 - Hourly per-destination aggregates and the Destinations screen.
 
 ## Detection modes (2026-07-11 to 2026-07-12)
